@@ -285,7 +285,7 @@ Meta-model and validation, change units, release and snapshots, permission enfor
 | --- | --- |
 | No private conventions inside the Cube contract | 0.4 meant to carry concepts Cube lacks, such as time roles and snapshot measures, in the `meta` field of a Cube model, read by the facade. They now belong to the semantic layer and are projected to an ordinary Cube model. The kernel contract can stay plain Cube, and upstream's model format can evolve without meeting private extensions |
 
-**One new constraint**: projection must produce a valid Cube model ([Engine design](engine-design.md), chapter 4). However business metrics and dimensions are designed above, this is their limit.
+**One new constraint**: projection must produce a valid Cube model ([Engine design](engine-design.md), chapter 4). However business metrics and dimensions are designed above, this is their limit. The projection of a technical metric uses the contract as it is: a measure of type `number`, measure `filters`, a view and `meta` ([Semantic layer design](semantic-layer.md), 4.3).
 
 **What Cube does in its Node layer, and this project therefore does itself**
 
