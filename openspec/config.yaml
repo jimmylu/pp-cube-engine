@@ -1,13 +1,17 @@
 schema: spec-driven
 context: |
-  pp-cube-engine is a Rust compile kernel: Cube model + query + context
-  in, SQL + ordered parameters out. It never executes SQL.
-  B0 is implemented; B1 is implemented unit by unit; extensions are deferred.
-  The upstream planner is pinned to 486f0d26 and vendor/ is read-only.
-  Read docs/design/engine-design.md for the public design and
-  docs/agents/workflow.md for gates and the implemented-spec lifecycle.
+  pp-cube-engine is becoming a metric semantic layer built around a Rust
+  compile kernel. The kernel exists: Cube model + query + context in, SQL +
+  ordered parameters out; it never executes SQL. B0 and B1 are implemented on
+  Presto, Doris and Druid. The semantic layer above it (authoring, release,
+  metric service) is designed in docs/design/semantic-layer.md and is built
+  phase by phase as a new system; a converter for existing data comes last.
+  The upstream planner is pinned to 486f0d26 and vendor/ is read-only. What is
+  projected to the kernel must be a valid Cube model.
+  Read docs/design/engine-design.md and docs/design/semantic-layer.md for the
+  public design and docs/agents/workflow.md for gates and the
+  implemented-spec lifecycle.
   All artifacts are English and public; use neutral examples only.
-  Bootstrap decision #5: seed-baseline-specs contains proposed behavior.
   Archive capabilities only with their implementation and meaningful tests.
 rules:
   proposal:

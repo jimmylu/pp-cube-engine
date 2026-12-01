@@ -1,9 +1,11 @@
 # Using the kernel
 
 The kernel turns a Cube data model, a Cube query and a compile context into SQL
-and parameters for Presto or Apache Doris. It never executes SQL. What it
-supports is the B0 baseline described in [the design](design/engine-design.md);
-implemented behaviour is recorded in [openspec/specs](../openspec/specs).
+and parameters for Presto, Apache Doris or Apache Druid. It never executes SQL.
+What it supports is the baseline described in [the design](design/engine-design.md);
+implemented behaviour is recorded in [openspec/specs](../openspec/specs). The
+kernel is the compile step of a metric semantic layer that is designed in
+[semantic layer design](design/semantic-layer.md) and not built yet.
 
 ## The three inputs
 

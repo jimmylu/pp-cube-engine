@@ -380,3 +380,39 @@ fn only_druid_cases_state_a_relation_to_cube_core_and_only_the_reviewed_ones() {
         serde_json::from_str(&pp_cube_conformance::manifest("druid").unwrap()).unwrap();
     assert_eq!(druid, plain);
 }
+
+/// The public design states what the checks measure. These are the figures it
+/// gives; a case added, or a relation to Cube Core changed, has to change the
+/// design in the same change.
+#[test]
+fn the_design_states_the_figures_the_manifests_give() {
+    let count = |dialect: &str| -> (usize, usize, usize) {
+        let text = pp_cube_conformance::manifest_with_sources(dialect).unwrap();
+        let manifest: Value = serde_json::from_str(&text).unwrap();
+        let cases = manifest["cases"].as_array().unwrap();
+        let stated = |relation: &str| cases.iter().filter(|c| c["cube_core"] == relation).count();
+        (cases.len(), stated("refuses"), stated("differs"))
+    };
+    assert_eq!(count("presto"), (85, 0, 0));
+    assert_eq!(count("doris").0, 85);
+    let (druid, refuses, differs) = count("druid");
+    assert_eq!((druid, refuses, differs), (82, 3, 24));
+    assert_eq!(druid - refuses - differs, 55);
+    let read = |name: &str| {
+        let path = format!("{}/../../docs/design/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(path).unwrap()
+    };
+    let design = read("engine-design.md");
+    assert!(design.contains("Druid 26.0 executes eighty-two and refuses the other three"));
+    assert!(design.contains("On Druid fifty-five are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-four"));
+    let kernel = read("engine-kernel.md");
+    assert!(kernel.contains("Presto 85 of 85, Doris 85 of 85, Druid 82 of 82"));
+    assert!(kernel.contains("fifty-five equal, three refused, twenty-four different"));
+    // The semantic layer design keeps its order of work: existing data last.
+    let layer = read("semantic-layer.md");
+    let phases: Vec<usize> = ["| P1 ", "| P2 ", "| P3 ", "| P4 ", "| P5 Existing data"]
+        .iter()
+        .map(|phase| layer.find(phase).unwrap_or_else(|| panic!("{phase}")))
+        .collect();
+    assert!(phases.windows(2).all(|pair| pair[0] < pair[1]));
+}

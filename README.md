@@ -1,19 +1,22 @@
 # pp-cube-engine
 
-A Rust compile kernel for semantic-layer queries. It takes a data model and a query written in the [Cube](https://cube.dev) model and query formats, plus a compile context, and returns SQL and parameters for one of three engines: Presto, Apache Doris or Apache Druid.
+A metric semantic layer in the making, built around a Rust compile kernel. Today it is the kernel and its service: a data model and a query written in the [Cube](https://cube.dev) model and query formats, plus a compile context, go in; SQL and parameters for Presto, Apache Doris or Apache Druid come out.
 
-The kernel compiles; it does not execute. Running the SQL, access decisions and result handling belong to the caller.
+The kernel compiles; it does not execute. The scope of the project was widened on 2026-12-01 to the whole semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics, with people and agents authoring through one path. That is designed in [docs/design/semantic-layer.md](docs/design/semantic-layer.md) and not built yet; until it is, running the SQL, access decisions and result handling belong to the caller.
 
 ## Status
 
-In development; not yet released. The B0 baseline and, of B1, multi-fact
-queries, rolling windows, period to date, time shifts, ungrouped rows,
-approximate distinct counts, declared granularities and views compile for Presto
-and Apache Doris, and eighty-five shared cases, a property-insurance scenario
-among them, are executed on both engines for every relevant pull request. A gRPC service exposes Compile, ValidateModel and GetMeta
-([crates/pp-cube-service](crates/pp-cube-service/README.md)). Apache Druid
-compiles for the B0 baseline and is not yet executed in the checks; production
-packaging is not built.
+In development. Version 0.2.0 is prepared and not yet tagged. The B0 and B1
+baselines compile for Presto 0.296, Apache Doris 2.1.8 and Apache Druid 26.0:
+aggregates, joins, filters, multi-fact queries, rolling windows, period to
+date, time shifts, approximate distinct counts, declared granularities and
+views; ungrouped rows on Presto and Doris. Eighty-five shared cases, a
+property-insurance scenario among them, are executed on Presto and Doris, and
+eighty-two on Druid, for every relevant pull request. A gRPC service exposes
+Compile, ValidateModel and GetMeta
+([crates/pp-cube-service](crates/pp-cube-service/README.md)), reads model
+versions from shared storage and runs as replicas. It has not yet been tested
+in a real environment.
 Implemented behaviour is recorded in [openspec/specs](openspec/specs).
 
 Start with [the guide](docs/guide.md); latency figures are in [performance](docs/performance.md), and running it as replicas in [deploying and upgrading](docs/deployment.md). Callers start from [the Java client](clients/java) or [the Python client](clients/python), and [a runnable example](examples/insurance-analytics) with a back end in each. To test a deployment by hand against real engines, follow [the integration test guide](docs/integration-testing.zh-CN.md) (in Chinese) with [its kit](tools/integration-kit).
