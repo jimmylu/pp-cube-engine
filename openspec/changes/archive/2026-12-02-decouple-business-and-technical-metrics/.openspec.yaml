@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-02
+# A change of design: it states what a business metric and a technical metric are.
+# It adds no behaviour, so there is no requirement to state or test.
+skip_specs: true
