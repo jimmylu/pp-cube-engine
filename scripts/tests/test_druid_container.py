@@ -90,21 +90,86 @@ class LifecycleTests(unittest.TestCase):
             calls, _ = self.exercise(fail=stage)
             self.assertNotIn('rm', [args[0] for args in calls])
 
-    def test_readiness_needs_an_answer_and_the_pinned_version(self):
-        answers = iter([OSError('refused'), [{'probe': 1}], {'version': runner.VERSION}])
+    def test_readiness_needs_every_service_a_fixture_uses_and_the_pinned_version(self):
+        up = {
+            'SELECT 1 AS probe': [{'probe': 1}],
+            'SELECT COUNT(*) AS segments FROM sys.segments': [[0]],
+            '/druid/coordinator/v1/isLeader': {'leader': True},
+            '/druid/indexer/v1/isLeader': {'leader': True},
+            '/druid/indexer/v1/workers': [{'worker': {}}],
+            '/status': {'version': runner.VERSION},
+        }
 
-        def ask(endpoint, path, body=None, timeout=60):
-            answer = next(answers)
-            if isinstance(answer, Exception):
-                raise answer
-            return answer
+        def engine(answers, calls=None):
+            def ask(endpoint, path, body=None, timeout=60):
+                key = body['query'] if body else path
+                if calls is not None:
+                    calls.append(key)
+                return answers[key]
+            return ask
 
-        runner.ready('http://x', ask, lambda _: None)
+        calls = []
+        runner.ready('http://x', engine(up, calls), lambda _: None)
+        self.assertEqual(calls, list(up))
+
+        # Each service is waited for: the broker, what the coordinator knows, the two
+        # leaders and a worker to run a task. One of them late is not an error.
+        refused = ValueError('Druid returned a query error')
+        for key, late in [('SELECT 1 AS probe', [OSError('refused'), up['SELECT 1 AS probe']]),
+                          ('SELECT COUNT(*) AS segments FROM sys.segments', [refused, [[0]]]),
+                          ('/druid/coordinator/v1/isLeader', [refused, {'leader': True}]),
+                          ('/druid/indexer/v1/isLeader', [refused, {'leader': True}])]:
+            pauses = []
+            answers = dict(up)
+            waiting = list(late)
+            answers[key] = None
+
+            def ask(endpoint, path, body=None, timeout=60, key=key, waiting=waiting, answers=answers):
+                asked = body['query'] if body else path
+                if asked != key:
+                    return answers[asked]
+                answer = waiting.pop(0) if len(waiting) > 1 else waiting[0]
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+
+            runner.ready('http://x', ask, pauses.append)
+            self.assertEqual(pauses, [5], key)
+
+        # A leader that is not one yet, and no worker yet, are waited for as well.
+        for key, never in [('/druid/coordinator/v1/isLeader', {'leader': False}),
+                           ('/druid/indexer/v1/isLeader', {'leader': False}),
+                           ('/druid/indexer/v1/workers', []),
+                           ('SELECT COUNT(*) AS segments FROM sys.segments', {'error': 'x'}),
+                           ('SELECT 1 AS probe', [])]:
+            with self.assertRaisesRegex(TimeoutError, 'Druid did not become ready', msg=key):
+                runner.ready('http://x', engine({**up, key: never}), lambda _: None, attempts=2)
+
         with self.assertRaisesRegex(ValueError, 'unexpected engine version'):
-            runner.ready('http://x', lambda *a: {'version': '27.0.0'} if a[1] == '/status' else [{'probe': 1}],
-                         lambda _: None)
-        with self.assertRaisesRegex(TimeoutError, 'Druid did not become ready'):
-            runner.ready('http://x', lambda *a: [], lambda _: None, attempts=2)
+            runner.ready('http://x', engine({**up, '/status': {'version': '27.0.0'}}), lambda _: None)
+
+    def test_a_refusal_carries_its_status_and_nothing_of_the_answer(self):
+        import urllib.error
+
+        class Refusing:
+            def open(self, request, timeout):
+                raise urllib.error.HTTPError(request.full_url, 503, 'secret server text', {}, io.BytesIO(b'{"error":"x"}'))
+
+        opener = runner.urllib.request.build_opener
+        runner.urllib.request.build_opener = lambda *handlers: Refusing()
+        try:
+            runner.PROGRESS.clear()
+            runner.PROGRESS.update(stage='fixture', case='day', statement=1)
+            with self.assertRaises(ValueError) as raised:
+                runner.call('http://127.0.0.1:1', '/druid/v2/sql/task', {'query': 'x'})
+        finally:
+            runner.urllib.request.build_opener = opener
+        self.assertEqual(runner.failure(raised.exception),
+                         'Druid returned a query error at stage=fixture case=day statement=1 http=503')
+        # The status of an earlier refusal is not put on another kind of failure.
+        self.assertEqual(runner.failure(ValueError('unexpected result size')),
+                         'unexpected result size at stage=fixture case=day statement=1')
+        runner.PROGRESS.clear()
 
 
 class LoadTests(unittest.TestCase):
