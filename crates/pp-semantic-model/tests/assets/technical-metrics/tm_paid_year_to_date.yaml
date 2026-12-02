@@ -1,0 +1,9 @@
+id: tm_paid_year_to_date
+version: 1
+implements: { metric: paid_year_to_date, version: 1 }
+view: claims_overview
+type: cumulative
+input: paid_total
+grain_to_date: year
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: intraday, exactness: exact, role: primary }

@@ -1,0 +1,14 @@
+id: tm_paid_total_fast
+version: 1
+implements: { metric: paid_total, version: 1 }
+view: claims_overview
+type: simple
+input: paid_total
+agg_time_dimension: paid_at
+profile: { grain: aggregated, freshness: realtime, exactness: approximate, tolerance: 0.01, role: alternative }
+coverage:
+  from: 2025-01-01
+  to: 2026-12-31
+  scope:
+    line_of_business: [MOTOR, PROPERTY]
+priority: -5

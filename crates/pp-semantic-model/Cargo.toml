@@ -1,0 +1,20 @@
+[package]
+name = "pp-semantic-model"
+description = "The meta-model of the semantic layer: five kinds of asset, their structure and JSON Schema."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+pp-cube-model = { path = "../pp-cube-model" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_norway = "0.9"
+
+[dev-dependencies]
+regex = "1"
+
+[lints]
+workspace = true

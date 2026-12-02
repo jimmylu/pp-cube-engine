@@ -1,0 +1,9 @@
+id: policy
+version: 1
+name: Policy
+type: entity
+data_type: number
+master_data: policy-administration/policies
+attributes:
+  - { name: policy_no, data_type: string, description: The number printed on the policy. }
+  - { name: is_renewal, data_type: boolean }

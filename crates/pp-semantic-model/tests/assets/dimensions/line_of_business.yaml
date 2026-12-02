@@ -1,0 +1,11 @@
+id: line_of_business
+version: 1
+name: Line of business
+description: The line a product is written in.
+type: categorical
+data_type: string
+values:
+  - { value: MOTOR, label: Motor }
+  - { value: PROPERTY, label: Property }
+  - { value: LIABILITY }
+owner: product-office

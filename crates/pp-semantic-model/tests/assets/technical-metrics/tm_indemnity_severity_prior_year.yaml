@@ -1,0 +1,20 @@
+id: tm_indemnity_severity_prior_year
+version: 1
+implements: { metric: indemnity_severity_prior_year, version: 1 }
+view: claims_overview
+type: ratio
+numerator:
+  name: paid_total
+  alias: indemnity
+  filter:
+    - { member: payment_type, operator: equals, values: [INDEMNITY] }
+  offset_window: 1 year
+denominator:
+  name: claim_count
+  alias: claims
+  filter:
+    - { member: cause_cd, operator: set }
+    - { member: cause_cd, operator: notEquals, values: [UNKNOWN] }
+  offset_window: 1 year
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

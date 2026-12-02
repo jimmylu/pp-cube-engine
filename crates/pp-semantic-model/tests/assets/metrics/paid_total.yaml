@@ -1,0 +1,5 @@
+id: paid_total
+version: 1
+name: Paid
+definition: Everything paid on claims in the period.
+owner: claims-analytics

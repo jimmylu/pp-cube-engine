@@ -1,0 +1,9 @@
+id: tm_paid_trailing_year
+version: 1
+implements: { metric: paid_trailing_year, version: 1 }
+view: claims_overview
+type: cumulative
+input: { name: paid_total }
+window: 12 months
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: deprecated }

@@ -1,0 +1,15 @@
+id: claims_overview
+version: 2
+name: Claims overview
+description: What claims analysts query; payments with their claim.
+root: claim_payments
+paths:
+  - path: claim_payments
+    measures: [paid_total, indemnity_paid, payment_count]
+    fields: [paid_at, payment_type]
+  - path: claim_payments.claims
+    measures: [claim_count]
+    fields:
+      - cause_cd
+      - { name: reported_at, dimension: accounting_date }
+owner: claims-data

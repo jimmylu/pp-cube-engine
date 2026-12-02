@@ -1365,6 +1365,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pp-semantic-model"
+version = "0.2.0"
+dependencies = [
+ "pp-cube-model",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_norway",
+]
+
+[[package]]
 name = "prettyplease"
 version = "0.2.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"

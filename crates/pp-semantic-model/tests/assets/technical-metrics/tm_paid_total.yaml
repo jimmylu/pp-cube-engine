@@ -1,0 +1,8 @@
+id: tm_paid_total
+version: 1
+implements: { metric: paid_total, version: 1 }
+view: claims_overview
+type: simple
+input: paid_total
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

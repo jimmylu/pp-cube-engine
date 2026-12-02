@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.3, public edition |
+| Version | 0.4, public edition |
 | Date | 2026-12-02 |
 | Status | Scope decided by the owner on 2026-12-01; nothing in this document is implemented unless chapter 9 says so |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -124,12 +124,13 @@ Two layers. The business layer says what a thing is and how it is calculated. Th
 
 Business metrics and dimensions are a layer above the kernel, reused across datasets and engines. They are not added to the kernel's contract.
 
-**The two kinds of metric are decoupled.** A business metric is the dictionary: what the business means, in words a business owner can maintain. A technical metric is an implementation of a dictionary entry, written by someone who knows the data. Nothing in the form of one shows the other; they are tied by one declared field. One file an asset, in the asset repository: `dimensions/`, `datasets/`, `views/`, `metrics/`, `technical-metrics/`.
+**The two kinds of metric are decoupled.** A business metric is the dictionary: what the business means, in words a business owner can maintain. A technical metric is an implementation of a dictionary entry, written by someone who knows the data. Nothing in the form of one shows the other; they are tied by one declared field. One file an asset, in the asset repository: `dimensions/`, `datasets/`, `views/`, `metrics/`, `technical-metrics/`. Every asset carries its `id` and a `version`, a whole number its author raises with a change.
 
 ### 4.1 The business metric is a dictionary entry
 
 ```yaml
 id: indemnity_severity
+version: 2
 name: Indemnity severity
 definition: Indemnity paid in the period, without claim expenses, divided by the claims reported.
 formula: indemnity paid ÷ claims reported        # words; not parsed
@@ -153,6 +154,7 @@ A technical metric is configured on the measures of a view. How much it has to s
 
 ```yaml
 id: tm_indemnity_severity
+version: 1
 implements: { metric: indemnity_severity, version: 2 }
 label: Indemnity severity, from payments
 view: claims_overview
@@ -173,6 +175,7 @@ The view would take in `payment_type` for this. Written on the measure `indemnit
 
 ```yaml
 id: tm_paid_growth_annual
+version: 1
 implements: { metric: paid_growth_annual, version: 1 }
 view: claims_overview
 type: derived
@@ -181,6 +184,7 @@ inputs:
   - { name: paid_amount, alias: paid }
   - { name: paid_amount, alias: paid_prior, offset_window: 1 year }
 agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }
 ```
 
 | `type` | Says | Keys |
@@ -192,7 +196,9 @@ agg_time_dimension: paid_at
 
 An input is a name, or `name` with `alias`, `filter` and `offset_window`. The name is a measure of the view or another technical metric, which is how an implementation is reused; reuse is a choice, not a classification. `expr` has a closed grammar: aliases, `+ - * /`, parentheses, numbers. A filter is the kernel's query filter: a member of the view, an operator, values. **There is no SQL anywhere in a technical metric.**
 
-Tier 2 of validation (5.4) checks: every name resolves; a filter's member is in the view; the time member is one of the view's; an input that is not additive is not accumulated or summed; `expr` parses and uses only declared aliases.
+Tier 1 of validation (5.4) checks what the document shows by itself: the keys its `type` has; that `expr` parses, names only declared aliases and uses each input; that a cumulative metric has `window` or `grain_to_date` and not both; that an approximate implementation states its tolerance. Tier 2 checks what needs other assets: every name resolves; a filter's member is in the view; the time member is one of the view's; an input that is not additive is not accumulated or summed.
+
+In the meta-model as built, a technical metric names one view. One whose inputs sit in several views (4.3) cannot be written yet; how it is written waits for the answer to how its inputs are obtained (chapter 11).
 
 **The vocabulary is dbt's, where it fits.** The metric specification of dbt's semantic layer, as of its version 1.12, has the same shape: a metric over inputs, with an expression, filters on inputs, an offset in time and a cumulative window. Its words are used so that the form is familiar to people and to models. It is not a compatibility promise: that specification changed its structure between two versions, and this layer already holds one hard constraint towards an upstream, Cube's.
 
@@ -254,7 +260,7 @@ This draws the line. **A technical metric whose inputs sit in one view is one me
 
 Not yet asked of the kernel, and the first golden cases of P1:
 
-- A filter on an input that is itself a calculated measure. A Cube filter belongs to an aggregating measure, so the filter has to be pushed down to every measure the calculation uses. Where that cannot be done, the technical metric is refused.
+- A filter on an input that is itself a calculated measure. The meta-model as built has no calculated measure in a dataset, only aggregates, so the question arises for an input that is another technical metric. A Cube filter belongs to an aggregating measure, so the filter has to be pushed down to every measure the calculation uses. Where that cannot be done, the technical metric is refused.
 - A filter whose member is in another cube than the measure.
 
 Two consequences of using views as Cube means them:
@@ -342,7 +348,7 @@ One meta-model, three artifacts derived from it: the JSON Schema given to a mode
 
 | Tier | Checks | Needs |
 | --- | --- | --- |
-| 1 Structure | Required fields, types, controlled values; an unknown field is an error | Nothing; runs in a browser |
+| 1 Structure | Required fields, types, controlled values and formats; an unknown field is an error; what one key requires of another in the same document | Nothing; runs in a browser |
 | 2 Semantic rules | Every reference resolves to a released object; a technical metric is well formed on its view (4.2); a non-additive measure is not summed; the rules on several implementations that need no data (4.5) | The asset catalogue |
 | 3 Data checks | Compiles for the target engine; dry-runs; the grain key is unique; declared cardinality holds; a technical metric reconciles with its baseline, and with the primary implementation where there is one | An engine |
 
@@ -417,7 +423,7 @@ One Rust workspace. Existing crates are kept as they are; new crates depend on e
 | Plane | Components | State |
 | --- | --- | --- |
 | Entry | Service API (authoring, release, serving); authoring tools over MCP; client libraries; in-browser validation | Client libraries exist; the rest is new |
-| Authoring | Meta-model and schema generation; three-tier validator; change units, difference, impact; metadata and profile reading | New |
+| Authoring | Meta-model and schema generation; three-tier validator; change units, difference, impact; metadata and profile reading | The meta-model, its JSON Schema and tier 1 exist as `pp-semantic-model`; the rest is new |
 | Release | Admission and evaluation; snapshot; projection to the Cube model and to the context service | New; the snapshot store exists as the model store |
 | Serving | Query check and planning; permission enforcement; engine adapters; execution basis | New |
 | Compile kernel | `pp-cube-compile`, `pp-cube-adapter`, `pp-cube-dialect`, `pp-cube-model` | Exists |
@@ -455,7 +461,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, the meta-model exists: the five kinds of asset, the check of one document (tier 1) and the JSON Schema, in `crates/pp-semantic-model`.
 
 ## 10 Decisions
 

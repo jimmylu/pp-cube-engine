@@ -1,0 +1,18 @@
+id: tm_indemnity_severity
+version: 1
+implements: { metric: indemnity_severity, version: 2 }
+label: Indemnity severity, from payments
+description: The filter is stated here; the measure does not carry it.
+view: claims_overview
+type: ratio
+numerator:
+  name: paid_total
+  filter:
+    - { member: payment_type, operator: equals, values: [INDEMNITY] }
+denominator: claim_count
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }
+coverage: { from: 2024-01-01 }
+priority: 10
+baseline: { source: finance-monthly-report, tolerance: 0.005 }
+owner: claims-data
