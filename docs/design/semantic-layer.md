@@ -2,8 +2,8 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.2, public edition |
-| Date | 2026-12-01 |
+| Version | 0.3, public edition |
+| Date | 2026-12-02 |
 | Status | Scope decided by the owner on 2026-12-01; nothing in this document is implemented unless chapter 9 says so |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
 | Companion documents | [Engine design](engine-design.md) and [Engine kernel design](engine-kernel.md), which describe the compile kernel this layer is built around |
@@ -64,6 +64,12 @@ Three rules:
 - **A rule is implemented once.** Whatever depends on join cardinality, coverage or additivity (choosing an implementation, resolving the dimensions available to a query) is decided in this layer. The context service shows the projected result and does not compute it again.
 - **One way to write, more than one author.** Every write is a change unit submitted through the authoring interface. People and the authoring agent are both callers. Drafting with a model, wherever it is offered in a user interface, calls the authoring agent; the layer does not embed a second drafting service.
 
+### 1.4 What consistency is promised
+
+One number for one business metric is promised for what leaves through the metric service, and only for that. A report that queries an engine directly, or computes in its own tool, is outside the promise.
+
+Inside it, a caller cannot change what a metric means: the time member is fixed by the technical metric, the dimensions are those its view offers and it supports, and a measure that is not additive is not summed. A caller chooses dimensions, a period and filters, never the logic.
+
 ## 2 Principles
 
 | # | Principle | Why |
@@ -97,8 +103,8 @@ Dependencies run one way: the service reads released assets; assets change only 
 | 2 Dimension | Entity or categorical; attributes, hierarchy, references between dimensions | Complete value list; hierarchy cardinality holds | Business owner approves | Propose candidates with sources |
 | 3 Logical dataset | Grain and unique key; measures with aggregation and additivity; mapping of fields to dimensions; joins with cardinality; mandatory filters | Key unique in the data; cardinality holds; compiles and dry-runs | Data engineer | Draft from structure and profile; repair from errors |
 | 4 Analysis view | A root dataset; the join paths taken from it; the measures and fields taken along each path; the dimension each field stands for | Every path exists; a dimension is reached by one path only | Data engineer | Draft from the datasets and their joins |
-| 5 Business metric | Subject, named terms, formula over the terms, qualifiers, time basis, applicable dimensions, unit and precision; no physical source | References released; not a duplicate | Business owner approves | Draft from documents and existing reports; never invent a dimension |
-| 6 Technical metric | Each term of the formula bound to a measure of a view; coverage; supported dimensions | Adds or removes no qualifier; reconciles with a baseline | Technical owner | List the measures a term can bind to; reconcile |
+| 5 Business metric | A dictionary entry: name, definition and formula in words, unit and precision, owner, synonyms; no physical source and nothing to parse | Complete; a reviewer finds no duplicate | Business owner approves | Draft from documents and existing reports; point out entries that look alike |
+| 6 Technical metric | The implementation of one business metric on a view: an expression over the view's measures, with filters and shifts in time; a profile; coverage | Reconciles with a baseline; where it is not the only implementation, its differences are confirmed and it reconciles with the primary one | Technical owner | Draft from the definition and the view's measures; reconcile |
 | 7 Release | Admission, evaluation, snapshot of the dependency closure | Every admission check passes, or is not applicable with a reason | Release approver | Gather results; cannot approve |
 | 8 Metric service | Read, compute, dimension values, execution basis | Permissions, additivity and time alignment on every request | Operations | Call it through the context service |
 
@@ -111,77 +117,94 @@ Two layers. The business layer says what a thing is and how it is calculated. Th
 | Asset | Layer | Content | References |
 | --- | --- | --- | --- |
 | Dimension | Business | Type, attributes, hierarchy, time basis | Master data or a value list |
-| Business metric | Business | Named terms and a formula over them; qualifiers, time basis, applicable dimensions, unit and precision | Dimensions, other business metrics |
+| Business metric | Business | A dictionary entry: definition and formula in words, unit, owner | Nothing |
 | Logical dataset | Data | Grain, measures, field mapping, joins, mandatory filters, query limits | Dimensions |
 | Analysis view | Data | A root dataset, join paths, the measures and fields taken along each, the dimension each field stands for | Datasets, dimensions |
-| Technical metric | Data | Binding of each term to a measure of a view; coverage; supported dimensions; no formula, no join path, no SQL | One business metric, one or more views |
+| Technical metric | Data | An expression over measures of a view, with filters and shifts in time; a profile; coverage | One business metric, one or more views, other technical metrics |
 
 Business metrics and dimensions are a layer above the kernel, reused across datasets and engines. They are not added to the kernel's contract.
 
-The layers reference downwards only: a technical metric names members of a view, a view names members of datasets, and only a dataset names a table or writes SQL. One file an asset, in the asset repository: `dimensions/`, `datasets/`, `views/`, `metrics/`, `technical-metrics/`.
+**The two kinds of metric are decoupled.** A business metric is the dictionary: what the business means, in words a business owner can maintain. A technical metric is an implementation of a dictionary entry, written by someone who knows the data. Nothing in the form of one shows the other; they are tied by one declared field. One file an asset, in the asset repository: `dimensions/`, `datasets/`, `views/`, `metrics/`, `technical-metrics/`.
 
-### 4.1 The formula of a business metric
-
-A business metric declares **terms** and a **formula** over them. It names no table, field, view or measure.
+### 4.1 The business metric is a dictionary entry
 
 ```yaml
 id: indemnity_severity
-version: 2
-terms:
-  indemnity_paid:
-    meaning: Indemnity paid
-    kind: amount                 # a closed set: amount, count, distinct_count, …
-    unit: currency
-    qualifiers:                  # structured; they reference dimensions only
-      - { dimension: payment_type, in: [INDEMNITY] }
-  reported_claims:
-    meaning: Claims reported
-    kind: count
-formula: indemnity_paid / reported_claims
-on_zero: "null"
-time_basis: accounting_date
-applicable_dimensions: [line_of_business, region, loss_cause]
+name: Indemnity severity
+definition: Indemnity paid in the period, without claim expenses, divided by the claims reported.
+formula: indemnity paid ÷ claims reported        # words; not parsed
 unit: currency
 precision: 2
+owner: claims-analytics
+synonyms: [average indemnity per claim]
 ```
 
-- **A term is one aggregated quantity.** What kind of aggregate it is, its unit and its qualifiers are stated on the term. A window or a shift in time (`window: year_to_date`, `shift: -1 year`, from a closed set) is a property of a term as well.
-- **The formula is arithmetic on aggregated terms.** Its grammar is closed: term names, `+ - * /`, parentheses, numbers. No function, no SQL. `indemnity_paid / reported_claims` is therefore always a ratio of two sums and cannot be implemented as a sum of ratios. A metric of one term has that term's name as its formula.
-- **An identifier in the formula is a term of this metric or the identifier of another released business metric.** Nothing else resolves.
-- The formula is stored as text and parsed to a normalized expression tree; two metrics with the same tree over equal terms are duplicates.
+Only `unit` and `precision` are structure, for display. There are no terms, no types and no list of dimensions: which dimensions a metric can be seen by is a fact about its implementations.
+
+What this gives up, said plainly:
+
+- **No program can show that a technical metric computes what the entry says.** Review by the owners and reconciliation with a baseline are the two safeguards, and reconciliation is a condition of release, not a recommendation (5.4).
+- **A duplicate entry cannot be detected exactly.** Names, synonyms and a reviewer find it; a search in the context service may hint.
+- **The words and an implementation can drift.** A technical metric pins the version of its entry; a new version marks its implementations for review.
 
 ### 4.2 The technical metric
 
-A technical metric says where the terms of one business metric are found. **The correspondence is by name and written out:** the keys of `bindings` are the term names of the business metric.
+A technical metric is configured on the measures of a view. How much it has to say depends on what the measures already contain: a filter may be inside a measure, or stated here.
 
 ```yaml
 id: tm_indemnity_severity
 implements: { metric: indemnity_severity, version: 2 }
-bindings:
-  indemnity_paid:  claims_overview.indemnity_paid
-  reported_claims: claims_overview.claim_count
-time: { claims_overview: paid_at }
-dimensions: { exclude: [loss_cause] }      # default: every dimension of the view
-coverage: { from: 2024-01-01, scope: { line_of_business: [PROPERTY, MOTOR] } }
+label: Indemnity severity, from payments
+view: claims_overview
+type: ratio
+numerator:
+  name: paid_amount
+  filter:                                   # logic the measure does not carry
+    - { member: payment_type, operator: equals, values: [INDEMNITY] }
+denominator: claim_count
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }
+coverage: { from: 2024-01-01 }
 priority: 10
 baseline: { source: finance-monthly-report, tolerance: 0.005 }
 ```
 
-It holds no formula, no join path and no SQL. The formula is the business metric's, so a second technical metric of the same business metric, on another view or another engine, computes the same expression with other bindings.
+The view would take in `payment_type` for this. Written on the measure `indemnity_paid`, which carries that filter itself, the same metric is `numerator: indemnity_paid`.
 
-Tier 2 of validation (5.4) checks a binding before review:
+```yaml
+id: tm_paid_growth_annual
+implements: { metric: paid_growth_annual, version: 1 }
+view: claims_overview
+type: derived
+expr: (paid - paid_prior) / paid_prior
+inputs:
+  - { name: paid_amount, alias: paid }
+  - { name: paid_amount, alias: paid_prior, offset_window: 1 year }
+agg_time_dimension: paid_at
+```
 
-| Check | Rule |
-| --- | --- |
-| Complete | The keys of `bindings` are exactly the terms of the business metric |
-| Kind | The aggregation, additivity and unit of the bound measure fit the term's `kind` and `unit` |
-| Qualifiers | The qualifiers the bound measure carries are exactly the term's. A measure with fewer gets a generated measure with the missing filters (4.3); a measure with more is an error |
-| Reach | The time member and every supported dimension are reachable for **every** term |
-| Metric references | A business metric referenced in the formula has a released technical metric on the same views |
+| `type` | Says | Keys |
+| --- | --- | --- |
+| `simple` | One measure, possibly filtered | `input` |
+| `ratio` | One input divided by another; a zero denominator gives null | `numerator`, `denominator` |
+| `derived` | Arithmetic on inputs | `expr`, `inputs` |
+| `cumulative` | An input accumulated over time | `input`, and `window` or `grain_to_date` |
 
-Qualifiers can be compared only if they are stated the same way on both sides. **A measure of a dataset therefore declares its filters as structure** (a field mapped to a dimension, and values), from which its Cube `filters` are generated. A measure whose filter is free SQL cannot be shown equal to a term: tier 2 reports it as unproven, a reviewer decides, and reconciliation in tier 3 is the safeguard.
+An input is a name, or `name` with `alias`, `filter` and `offset_window`. The name is a measure of the view or another technical metric, which is how an implementation is reused; reuse is a choice, not a classification. `expr` has a closed grammar: aliases, `+ - * /`, parentheses, numbers. A filter is the kernel's query filter: a member of the view, an operator, values. **There is no SQL anywhere in a technical metric.**
 
-What is automatic is the search, not the correspondence: when drafting, a tool lists the measures of a view that fit a term by kind, unit and qualifiers. The file always holds the written pair.
+Tier 2 of validation (5.4) checks: every name resolves; a filter's member is in the view; the time member is one of the view's; an input that is not additive is not accumulated or summed; `expr` parses and uses only declared aliases.
+
+**The vocabulary is dbt's, where it fits.** The metric specification of dbt's semantic layer, as of its version 1.12, has the same shape: a metric over inputs, with an expression, filters on inputs, an offset in time and a cumulative window. Its words are used so that the form is familiar to people and to models. It is not a compatibility promise: that specification changed its structure between two versions, and this layer already holds one hard constraint towards an upstream, Cube's.
+
+| | dbt, from 1.12 | Here |
+| --- | --- | --- |
+| Same words | `type` (`simple`, `ratio`, `derived`, `cumulative`), `expr`, `numerator`, `denominator`, `alias`, `filter`, `offset_window`, `window`, `grain_to_date`, `agg_time_dimension`, `label`, `description` | The same |
+| Inputs | Other metrics; a `simple` metric states `agg` and a column | Measures of a view, or technical metrics; aggregation stays in the dataset's measure, so there is no `agg` and no column. Hence `inputs`, not `input_metrics` |
+| Filter | A SQL fragment with templates | Structure: member, operator, values. It is deterministic, cannot inject, and can be compared (4.5) |
+| Left out | — | `conversion`, `fill_nulls_with`, `join_to_timespine`, `period_agg`: the kernel's baseline has nothing to project them to |
+| Added | — | `implements`, `view`, `profile`, `coverage`, `priority`, `baseline`, as fields of their own |
+
+An unknown key is an error in tier 1, so a key of dbt's that this layer does not have is refused, not ignored.
 
 ### 4.3 Projection to the kernel's model
 
@@ -194,24 +217,30 @@ At release, the data layer is projected to the Cube model the kernel compiles. T
 | Field mapping | `dimensions`: `sql`, `type`, `granularities` |
 | Mandatory filter | The cube's `sql`, or a filter the service passes as a security filter |
 | Analysis view | A view: one `join_path` and its `includes` for each path |
-| Qualifier of a term | A generated measure with `filters` in the dataset's cube, from the base measure and the field mapped to the dimension |
-| Technical metric on one view | A generated measure of type `number` in the view's root cube, added to the view's `includes` |
-| Technical metric on several views | No measure; its terms and formula go to the binding file (4.4) |
-| Time basis | A time dimension |
+| An input with a `filter` | A generated measure with `filters`, in the cube that owns the measure: the measure's type and SQL, and the filter |
+| An input with `offset_window` | A generated measure with `multi_stage` and `time_shift` |
+| `cumulative` | A generated measure with `rolling_window`: `trailing` for `window`, `to_date` for `grain_to_date` |
+| `simple`, `ratio`, `derived` on one view | A generated measure of type `number` in the view's root cube, added to the view's `includes` |
+| A technical metric on several views | No measure; its inputs and expression go to the binding file (4.4) |
 | Row-level permission | Never in the model: the compile context's security filters |
 
-**A technical metric is defined above the view and projected below it.** A Cube view takes members in and cannot define a measure, and a measure belongs to a cube. So the release plane resolves each bound view member to its cube member, replaces the term names in the expression tree by those references, and writes one `number` measure into the view's root cube. The example above gives, in the cube of payments:
+**A technical metric is defined above the view and projected below it.** A Cube view takes members in and cannot define a measure, and a measure belongs to a cube. So the release plane resolves each input to its cube member and writes the metric into the view's root cube. The first example gives, in the cube of payments:
 
 ```yaml
+- name: tm_indemnity_severity__numerator
+  type: sum
+  sql: "{CUBE}.paid_amount"
+  filters:
+    - sql: "{CUBE}.payment_type = 'INDEMNITY'"
 - name: tm_indemnity_severity
   type: number
-  sql: "{indemnity_paid} / NULLIF({claims.claim_count}, 0)"
+  sql: "{tm_indemnity_severity__numerator} / NULLIF({claims.claim_count}, 0)"
   meta: { technical_metric: tm_indemnity_severity, business_metric: indemnity_severity, version: 2 }
 ```
 
-and adds `tm_indemnity_severity` to the `includes` of `claims_overview`. A metric of one term is wrapped the same way, so every technical metric has one member address.
+and adds `tm_indemnity_severity` to the `includes` of `claims_overview`. Every one of these shapes exists today as a measure written by hand in the conformance model: a filtered sum, a `number` over measures of two cubes, a shift of a year, a year-to-date window.
 
-What the kernel was asked, on the pinned planner, before this was written:
+What the kernel was asked, on the pinned planner:
 
 | Question | Answer |
 | --- | --- |
@@ -221,7 +250,12 @@ What the kernel was asked, on the pinned planner, before this was written:
 | Can one query take a measure from each of two views and a dimension they share? | No, refused. Without a dimension it compiles |
 | Can one query take a measure from each of two facts' cubes and a dimension they share? | Yes: one aggregate per fact, merged on the dimension |
 
-This draws the line. **A technical metric whose terms sit in one view is one measure of that view**, and filtering, ordering and limiting by it happen in the engine. **A technical metric whose terms sit in different facts binds terms on several views**; the metric service obtains the terms at the requested grain and evaluates the formula on the aggregated rows, and it refuses a filter, an order or a limit by that metric that it cannot apply itself. How the terms are obtained, in one query on the cubes behind the views or in one query a view, is open (chapter 11).
+This draws the line. **A technical metric whose inputs sit in one view is one measure of that view**, and filtering, ordering and limiting by it happen in the engine. **A technical metric whose inputs sit in different facts names inputs on several views**; the metric service obtains them at the requested grain and evaluates the expression on the aggregated rows, and it refuses a filter, an order or a limit by that metric that it cannot apply itself. How the inputs are obtained is open (chapter 11).
+
+Not yet asked of the kernel, and the first golden cases of P1:
+
+- A filter on an input that is itself a calculated measure. A Cube filter belongs to an aggregating measure, so the filter has to be pushed down to every measure the calculation uses. Where that cannot be done, the technical metric is refused.
+- A filter whose member is in another cube than the measure.
 
 Two consequences of using views as Cube means them:
 
@@ -232,11 +266,42 @@ Two consequences of using views as Cube means them:
 
 - **The authority is one field:** `implements` in the technical metric. The direction is technical to business, many to one. A business metric does not list its implementations.
 - **The index database** answers the reverse question: the implementations of a business metric, their coverage and state. It can be rebuilt.
-- **The snapshot** carries a binding file, `bindings.json`, generated beside the Cube model. The kernel does not read it; the metric service does. For each business metric it lists its technical metrics, and for each of them: the views; the measure member, or the terms with their members and the expression tree; the member of each dimension in each view; the time members; coverage, data source and priority. A Cube view cannot rename a member to a dimension's identifier, which is why the correspondence is written here.
+- **The snapshot** carries a binding file, `bindings.json`, generated beside the Cube model. The kernel does not read it; the metric service does. For each business metric it lists its technical metrics, and for each of them: the views; the measure member, or the inputs with their members and the expression; the member of each dimension in each view; the time member; the profile and the effective definition (4.5); coverage, data source and priority. A Cube view cannot rename a member to a dimension's identifier, which is why the correspondence is written here.
 - **Trace:** every generated measure carries `meta` with the technical metric, the business metric and its version, so compiled SQL leads back to a definition.
 - **Versions:** a technical metric pins the version of the business metric it implements. A new version of the business metric marks its technical metrics for review; admission refuses one that implements a version not released.
 
-**The result of projection must be a valid Cube model.** That is what keeps the comparison with Cube Core possible and an upstream upgrade judgeable; see [Engine kernel design](engine-kernel.md), 6.10. If a concept of this layer cannot be projected to a valid Cube model, the projection rule changes, not the kernel contract.
+### 4.5 Several implementations of one business metric
+
+Neither Cube nor dbt has this as a concept. In dbt a metric has one definition, and a variant is another metric with another name. In Cube the one case of two sources for one measure is a pre-aggregation, and that is generated from the measure's definition, so it cannot disagree in logic. **Implementations written by hand are where one metric gets two meanings**, so the rules are strict.
+
+**One implementation is the default.** A second one needs a reason, and the reason is a difference in its profile.
+
+*The profile*, declared, from closed sets:
+
+| Attribute | Values |
+| --- | --- |
+| `grain` | `detail`, `aggregated` |
+| `freshness` | `realtime`, `intraday`, `daily` |
+| `exactness` | `exact`, `approximate` with a tolerance |
+| `role` | `primary` (at most one for a version of a business metric), `alternative`, `deprecated` |
+| `coverage`, `priority` | A period and a scope by dimension values; an integer |
+
+Derived at release and not written: the engine and data source, the views and datasets, the supported dimensions, and how it is evaluated (one measure in the engine, or by the service).
+
+A profile says where the data is, how fresh, how exact and how fine. It never says what is measured.
+
+*The effective definition*, computed at release and not written: the technical metric expanded down to base measures. It is the expression, and for each input its effective filters (those the measure declares and those the metric adds) and its shift or window. The two ways of writing the first example in 4.2 expand to the same effective definition, so they are shown to be the same logic; where two implementations differ, the differences are listed one by one. This rests on measures declaring their filters as structure: a measure of a dataset states a filter as a field and values, from which its Cube `filters` are generated. Where a measure's logic is free SQL, that part of the expansion is marked opaque and the author must describe it.
+
+*Rules*, checked in tier 2 and tier 3:
+
+| Rule | Consequence |
+| --- | --- |
+| Two implementations of one version with the same profile and the same effective definition | Refused: a duplicate |
+| Two implementations whose effective definitions are equal | The normal case: the same logic in another place |
+| Two implementations whose effective definitions differ | An exception: the differences are shown to the reviewer, who confirms them, and release requires reconciliation with the primary implementation where their coverage overlaps |
+| Two implementations whose coverage overlaps | Their priorities differ, so the choice is determined |
+
+An implementation on aggregated data should, in time, be generated from the definition the way a pre-aggregation is, not written a second time; that is part of P4.
 
 ## 5 Authoring by people and agents
 
@@ -278,10 +343,10 @@ One meta-model, three artifacts derived from it: the JSON Schema given to a mode
 | Tier | Checks | Needs |
 | --- | --- | --- |
 | 1 Structure | Required fields, types, controlled values; an unknown field is an error | Nothing; runs in a browser |
-| 2 Semantic rules | Every reference resolves to a released object; the formula parses and names only terms and released metrics; bindings are complete and fit their terms (4.2); supported dimensions within applicable dimensions and reachable for every term; no qualifier added or removed; a non-additive measure is not summed; no duplicate metric | The asset catalogue |
-| 3 Data checks | Compiles for the target engine; dry-runs; the grain key is unique; declared cardinality holds; reconciles with a baseline | An engine |
+| 2 Semantic rules | Every reference resolves to a released object; a technical metric is well formed on its view (4.2); a non-additive measure is not summed; the rules on several implementations that need no data (4.5) | The asset catalogue |
+| 3 Data checks | Compiles for the target engine; dry-runs; the grain key is unique; declared cardinality holds; a technical metric reconciles with its baseline, and with the primary implementation where there is one | An engine |
 
-A candidate passes tiers 1 and 2 before review. An object that computes passes tier 3 before release. An error names the path, the rule and the reason: readable errors are what an agent learns from.
+A candidate passes tiers 1 and 2 before review. An object that computes passes tier 3 before release. **For a technical metric, reconciliation is a condition of release:** nothing else shows that it computes what its dictionary entry says. An error names the path, the rule and the reason: readable errors are what an agent learns from.
 
 ## 6 Release
 
@@ -305,16 +370,16 @@ To callers, each asset has one definition in effect. A snapshot number is intern
 | 1 | Entry | gRPC, HTTP, client libraries; converts transport only |
 | 2 | Identity and permission | Verifies the asker's credential; obtains usage permissions and row-level scope |
 | 3 | Check the query | Identifiers to current definitions; an invalid query gets a structured reason |
-| 4 | Plan | Chooses the technical metric by coverage and priority from the binding file; resolves available dimensions; checks additivity, cardinality and time alignment; writes the Cube query on the view |
+| 4 | Plan | From the binding file, keeps the technical metrics whose coverage, dimensions and profile meet the request and the asker's permissions, and takes the first by priority; checks additivity, cardinality and time alignment; writes the Cube query on the view |
 | 5 | Compile | The existing kernel: model, query and context to SQL and parameters |
 | 6 | Push down | Engine adapter: binds parameters, applies session properties, quotas, cancellation |
-| 7 | Result and basis | Evaluates the formula of a metric bound on several views; output limits; status; a number is returned only after its basis is recorded |
+| 7 | Result and basis | Evaluates the expression of a metric on several views; output limits; status; a number is returned only after its basis is recorded: the implementation chosen, why, and the snapshot |
 
 Step 5 is the project as it stands today. There is no step that understands a phrase, and no generative model in the chain.
 
 ### 7.2 Services
 
-All read-only, by stable identifier. The input is an identifier or a structured query, never natural language or a keyword.
+All read-only, by stable identifier. The input is an identifier or a structured query, never natural language or a keyword. A query names a business metric and may state what it needs of an implementation (how fresh, whether exact); it names a technical metric only to reconcile or to investigate.
 
 | Service | Returns |
 | --- | --- |
@@ -323,6 +388,7 @@ All read-only, by stable identifier. The input is an identifier or a structured 
 | Check | Whether a query can be computed, and why not, without executing |
 | Available dimensions | The dimensions a query can use, along implementation, dataset and dimension references |
 | Dimension values | Candidate values with their business validity and their presence in the data |
+| Compare implementations | The profiles and effective definitions of the technical metrics of one business metric, side by side |
 | Execution basis | The definition, implementation, snapshot and data time behind an execution number |
 
 Two paths share assets, permissions and records: standard metric analysis by business metric, and table analysis within the query limits of a released dataset. A table-analysis result is marked as such and never passes for a standard metric.
@@ -381,7 +447,7 @@ A failure of authoring or release does not affect queries on what is already rel
 | Phase | Content | Done when |
 | --- | --- | --- |
 | P0, exists | Compile kernel for the B0 and B1 baselines on three engines; model store on a directory or an S3-protocol bucket; three-replica deployment; release with a signed image; Java and Python clients with a runnable example; an integration test kit | — |
-| P1 Contract and authoring by people | Meta-model and JSON Schema; three-tier validator, also as WebAssembly; asset repository, index database and change units; projection to the Cube model and the binding file, with golden cases for each row of the table in 4.3; command line and a minimal workbench | A person can define the five kinds of asset in the project and pass validation |
+| P1 Contract and authoring by people | Meta-model and JSON Schema; three-tier validator, also as WebAssembly; asset repository, index database and change units; projection to the Cube model and the binding file, with golden cases for each row of the table in 4.3 and for the two questions not yet asked there; the effective definition; command line and a minimal workbench | A person can define the five kinds of asset in the project and pass validation |
 | P2 Release and metric service | Admission, snapshots, switching and rollback; query check, implementation choice and available dimensions; permission enforcement and engine execution; execution basis; projection to the context service; service interfaces | Define, release and compute close within the project |
 | P3 Authoring with agents | Authoring tools and context reading; the draft-and-repair loop with evidence; automated reconciliation and data checks; release evaluations; measures such as acceptance rate | A change unit submitted by an agent can be reviewed as it is |
 | P4 Governance and optimization | Periodic review and impact analysis; pre-computation and acceleration; controlled capabilities opened one by one; executed-SQL performance against Cube Core; capacity and load | Improvement from operating data |
@@ -405,7 +471,15 @@ Decided by the owner on 2026-12-01:
 | 6 | All writes go through one authoring interface; the authoring agent is one caller of it, not its only user |
 | 7 | The layer is built as a new system; conversion of existing data is a synchronizing program developed last |
 | 8 | A technical metric is defined on analysis views, by the measures and dimensions a view offers; the analysis view is a fifth kind of asset |
-| 9 | The formula belongs to the business metric, over named terms; a technical metric binds the terms by name and holds no formula |
+| 9 | Replaced by 10 on 2026-12-02. It put the formula in the business metric, over named terms |
+
+Decided by the owner on 2026-12-02:
+
+| # | Decision |
+| --- | --- |
+| 10 | A business metric is a dictionary entry: a definition, and a formula in words. A technical metric holds the expression, the filters and the shifts in time, on the measures of a view. The two are decoupled and tied by `implements`. A classification of business metrics into atomic, derived and composite was considered and rejected as too heavy for business owners |
+| 11 | The implementations of one business metric are told apart by a declared profile and a computed effective definition; reconciliation is a condition of release |
+| 12 | The vocabulary of a technical metric follows dbt's metric specification where it fits, without a promise of compatibility; a filter is the kernel's structured filter, not SQL |
 
 ## 11 Open
 
@@ -415,5 +489,6 @@ Decided by the owner on 2026-12-01:
 | 2 | The cost of moving the upstream pin, which has not moved since the kernel was built; see the kernel design, 6.9 and 6.10 |
 | 3 | Who owns each of the two contracts: the kernel's Cube contract and the semantic meta-model |
 | 4 | How the service interfaces of today's compile service merge with the new authoring, release and serving interfaces |
-| 5 | How the terms of a technical metric on several views are obtained: one query on the cubes behind the views, which the kernel merges by fact, or one query a view, merged by the service; and which time member aligns two facts |
+| 5 | How the inputs of a technical metric on several views are obtained: one query on the cubes behind the views, which the kernel merges by fact, or one query a view, merged by the service; and which time member aligns two facts |
 | 6 | Whether the baseline should admit a join from a dimension's dataset to a fact, which would let one view reach two facts and such a metric be one measure |
+| 7 | When a filter cannot be pushed down into a calculated measure, whether the technical metric is refused, as this document says, or the service applies it |
