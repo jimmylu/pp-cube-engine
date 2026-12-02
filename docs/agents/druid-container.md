@@ -65,8 +65,18 @@ comparison for local debugging; its final line says so, and it is not the tier.
 A failure line names a fixed category, the stage (`provision`, `cube-core`,
 `readiness-version`, `fixture`, `cube-core-sql`, `execution`), the case and,
 for a fixture, the statement number; never SQL, an endpoint or a server
-message. To see Druid's own message, rerun locally and query the engine by hand
-before the container is removed.
+message. When Druid refused a request, the line ends with the HTTP status
+(`http=503`: a service not up; `http=400`: a statement refused). To see Druid's
+own message, rerun locally and query the engine by hand before the container is
+removed.
+
+The engine counts as ready when every service a run uses answers through the
+router: the broker a constant query, the broker a query on `sys.segments` (which
+it reads from the coordinator), the coordinator and the overlord each that it
+is the leader, and the overlord at least one worker. The broker alone answers
+first; a fixture's first statement needs the others, and a run that started on
+the broker's answer failed there (`stage=fixture ... statement=1`) when they
+were later.
 
 ## Delivery
 

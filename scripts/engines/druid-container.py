@@ -62,7 +62,9 @@ def failure(error):
     return (category + ' at stage=' + PROGRESS.get('stage', 'setup')
             + (' case=' + name if re.fullmatch(r'[A-Za-z0-9_]{1,64}', name) else '')
             + (' statement=%d' % PROGRESS['statement'] if PROGRESS.get('stage') == 'fixture'
-               and type(PROGRESS.get('statement')) is int else ''))
+               and type(PROGRESS.get('statement')) is int else '')
+            + (' http=%d' % PROGRESS['http'] if message == 'Druid returned a query error'
+               and type(PROGRESS.get('http')) is int else ''))
 
 
 def docker(*args, input=None, timeout=60):
@@ -85,6 +87,9 @@ def call(endpoint, path, body=None, timeout=60):
         with urllib.request.build_opener(NoRedirect).open(request, timeout=timeout) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
+        # The status is a number of the protocol, not server text; it tells a service
+        # that is not up yet (503) from a statement the engine refused (400).
+        PROGRESS['http'] = error.code
         error.close()
         raise ValueError('Druid returned a query error') from None
 
@@ -267,11 +272,25 @@ def script():
     return '\n'.join(lines + ['wait'])
 
 
+def serving(endpoint, ask):
+    """Whether the engine can do everything a fixture and a case ask of it.
+
+    The broker answering a constant is the first of the services, not the last. A
+    fixture's first statement reads the segments the coordinator knows and gives the
+    overlord an ingestion task that a worker runs; each of them is up in its own time."""
+    return (ask(endpoint, '/druid/v2/sql', {'query': 'SELECT 1 AS probe'}, 5) == [{'probe': 1}]
+            and isinstance(ask(endpoint, '/druid/v2/sql', {
+                'query': 'SELECT COUNT(*) AS segments FROM sys.segments', 'resultFormat': 'array'}, 5), list)
+            and ask(endpoint, '/druid/coordinator/v1/isLeader', None, 5) == {'leader': True}
+            and ask(endpoint, '/druid/indexer/v1/isLeader', None, 5) == {'leader': True}
+            and bool(ask(endpoint, '/druid/indexer/v1/workers', None, 5)))
+
+
 def ready(endpoint, ask=call, pause=time.sleep, attempts=120):
-    """The router answers SQL through the broker, and reports the pinned version."""
+    """Every service a run needs answers, and the router reports the pinned version."""
     for attempt in range(attempts):
         try:
-            if ask(endpoint, '/druid/v2/sql', {'query': 'SELECT 1 AS probe'}, 5) == [{'probe': 1}]:
+            if serving(endpoint, ask):
                 break
         except (OSError, ValueError):
             pass
