@@ -1,0 +1,8 @@
+id: payment_type
+version: 1
+name: Payment type
+type: categorical
+data_type: string
+values:
+  - { value: INDEMNITY, label: Indemnity }
+  - { value: EXPENSE, label: Claim expense }

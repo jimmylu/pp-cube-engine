@@ -1,0 +1,11 @@
+id: tm_paid_growth_annual
+version: 1
+implements: { metric: paid_growth_annual, version: 1 }
+view: claims_overview
+type: derived
+expr: (paid - paid_prior) / paid_prior * 100
+inputs:
+  - { name: paid_total, alias: paid }
+  - { name: paid_total, alias: paid_prior, offset_window: 1 year }
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

@@ -1,0 +1,14 @@
+id: tm_expense_share
+version: 1
+implements: { metric: expense_share, version: 1 }
+view: claims_overview
+type: derived
+expr: expenses / paid
+inputs:
+  - name: paid_total
+    alias: expenses
+    filter:
+      - { member: payment_type, operator: equals, values: [EXPENSE] }
+  - { name: paid_total, alias: paid }
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

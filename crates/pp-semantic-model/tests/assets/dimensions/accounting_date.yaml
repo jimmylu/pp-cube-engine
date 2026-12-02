@@ -1,0 +1,6 @@
+id: accounting_date
+version: 1
+name: Accounting date
+description: The day a payment is booked.
+type: time
+data_type: time

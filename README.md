@@ -17,6 +17,10 @@ Compile, ValidateModel and GetMeta
 ([crates/pp-cube-service](crates/pp-cube-service/README.md)), reads model
 versions from shared storage and runs as replicas. It has not yet been tested
 in a real environment.
+Of the semantic layer above the kernel, the meta-model exists: five kinds of
+asset, the check of one document and its JSON Schema
+([crates/pp-semantic-model](crates/pp-semantic-model/README.md)). Nothing yet
+stores, releases or serves them.
 Implemented behaviour is recorded in [openspec/specs](openspec/specs).
 
 Start with [the guide](docs/guide.md); latency figures are in [performance](docs/performance.md), and running it as replicas in [deploying and upgrading](docs/deployment.md). Callers start from [the Java client](clients/java) or [the Python client](clients/python), and [a runnable example](examples/insurance-analytics) with a back end in each. To test a deployment by hand against real engines, follow [the integration test guide](docs/integration-testing.zh-CN.md) (in Chinese) with [its kit](tools/integration-kit).

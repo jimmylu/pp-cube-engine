@@ -1,0 +1,13 @@
+id: tm_expenses_prior_year
+version: 1
+implements: { metric: expenses_prior_year, version: 1 }
+view: claims_overview
+type: simple
+input:
+  name: paid_total
+  alias: expenses
+  filter:
+    - { member: payment_type, operator: equals, values: [EXPENSE] }
+  offset_window: 1 year
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

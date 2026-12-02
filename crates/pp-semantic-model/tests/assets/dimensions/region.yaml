@@ -1,0 +1,7 @@
+id: region
+version: 2
+name: Region
+type: categorical
+data_type: string
+master_data: organization/regions
+parent: country

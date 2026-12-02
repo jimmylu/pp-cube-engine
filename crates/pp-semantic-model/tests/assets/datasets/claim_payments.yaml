@@ -1,0 +1,43 @@
+id: claim_payments
+version: 3
+name: Claim payments
+description: One row a payment made on a claim.
+data_source: warehouse
+table: dw.ins_claim_payment
+grain: [payment_id]
+fields:
+  - { name: payment_id, type: number }
+  - { name: claim_id, type: number }
+  - { name: payment_type, type: string, dimension: payment_type }
+  - { name: paid_at, type: time, dimension: accounting_date, description: When the payment was booked. }
+  - { name: paid_amount, type: number }
+  - { name: payee_id, expr: "COALESCE(payee_id, 0)", type: number }
+  - { name: is_reversed, type: boolean }
+measures:
+  - { name: paid_total, agg: sum, expr: paid_amount, additivity: additive, unit: currency }
+  - name: indemnity_paid
+    agg: sum
+    expr: paid_amount
+    additivity: additive
+    unit: currency
+    description: Paid without claim expenses.
+    filters:
+      - { field: payment_type, operator: equals, values: [INDEMNITY] }
+  - { name: payment_count, agg: count, additivity: additive }
+  - { name: payee_count, agg: count_distinct, expr: payee_id, additivity: non_additive }
+  - { name: payee_count_estimate, agg: count_distinct_approx, expr: payee_id, additivity: non_additive }
+  - { name: largest_payment, agg: max, expr: paid_amount, additivity: non_additive }
+  - { name: smallest_payment, agg: min, expr: paid_amount, additivity: non_additive }
+  - { name: average_payment, agg: avg, expr: paid_amount, additivity: non_additive }
+joins:
+  - to: claims
+    relationship: many_to_one
+    on:
+      - { field: claim_id, to_field: claim_id }
+mandatory_filters:
+  - { field: is_reversed, operator: equals, values: ["false"] }
+  - { field: paid_at, operator: set }
+limits:
+  max_rows: 50000
+  time_range_required: true
+owner: claims-data

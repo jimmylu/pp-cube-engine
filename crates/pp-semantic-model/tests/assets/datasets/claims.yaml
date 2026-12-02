@@ -1,0 +1,15 @@
+id: claims
+version: 1
+name: Claims
+data_source: warehouse
+table: dw.ins_claim
+grain: [claim_id]
+fields:
+  - { name: claim_id, type: number }
+  - { name: policy_id, type: number, dimension: policy }
+  - { name: cause_cd, type: string }
+  - { name: reported_at, type: time }
+measures:
+  - { name: claim_count, agg: count, additivity: additive }
+joins:
+  - { to: policies, relationship: many_to_one, on: [{ field: policy_id, to_field: policy_id }] }

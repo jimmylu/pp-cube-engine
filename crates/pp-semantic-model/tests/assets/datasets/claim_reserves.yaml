@@ -1,0 +1,12 @@
+id: claim_reserves
+version: 1
+name: Claim reserves
+data_source: warehouse
+table: dw.ins_claim_reserve
+grain: [claim_id, as_of]
+fields:
+  - { name: claim_id, type: number }
+  - { name: as_of, type: time }
+  - { name: outstanding, type: number }
+measures:
+  - { name: outstanding_total, agg: sum, expr: outstanding, additivity: semi_additive }
