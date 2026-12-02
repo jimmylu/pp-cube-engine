@@ -261,7 +261,7 @@ fn check_view(view: &AnalysisView, report: &mut Report<'_>) {
         if path.measures.is_empty() && path.fields.is_empty() {
             report.add(
                 at.clone(),
-                "empty",
+                "takes_nothing",
                 "This path takes in no measure and no field",
             );
         }

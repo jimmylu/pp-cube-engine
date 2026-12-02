@@ -1,0 +1,5 @@
+id: paid_trailing_year
+version: 1
+name: Paid, trailing year
+definition: Everything paid on claims in the twelve months to the period.
+owner: claims-analytics

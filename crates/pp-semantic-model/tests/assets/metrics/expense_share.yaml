@@ -1,0 +1,5 @@
+id: expense_share
+version: 1
+name: Expense share
+definition: Claim expenses as a share of everything paid.
+owner: claims-analytics

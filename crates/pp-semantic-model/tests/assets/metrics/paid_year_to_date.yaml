@@ -1,0 +1,5 @@
+id: paid_year_to_date
+version: 1
+name: Paid, year to date
+definition: Everything paid on claims from the start of the year to the period.
+owner: claims-analytics

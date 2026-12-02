@@ -1,0 +1,5 @@
+id: expenses_prior_year
+version: 1
+name: Claim expenses, prior year
+definition: Claim expenses paid in the same period a year earlier.
+owner: claims-analytics

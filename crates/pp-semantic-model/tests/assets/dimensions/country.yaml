@@ -1,0 +1,6 @@
+id: country
+version: 1
+name: Country
+type: categorical
+data_type: string
+master_data: organization/countries

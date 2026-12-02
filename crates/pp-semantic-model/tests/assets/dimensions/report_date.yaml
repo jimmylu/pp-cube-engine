@@ -1,0 +1,6 @@
+id: report_date
+version: 1
+name: Report date
+description: The day a claim is reported.
+type: time
+data_type: time

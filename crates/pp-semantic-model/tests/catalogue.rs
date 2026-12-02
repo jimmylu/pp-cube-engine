@@ -1,0 +1,697 @@
+//! The second tier: assets taken together.
+
+use std::path::Path;
+
+use pp_semantic_model::{load_value, Additivity, Asset, AssetKind, Catalogue, Finding};
+use serde_json::{json, Value};
+
+/// The example documents: kind, id, document.
+fn documents() -> Vec<(AssetKind, String, Value)> {
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/assets");
+    let mut documents = Vec::new();
+    for kind in AssetKind::ALL {
+        let mut files: Vec<_> = std::fs::read_dir(assets.join(kind.directory()))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        files.sort();
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let id = file.file_stem().unwrap().to_string_lossy().into_owned();
+            documents.push((kind, id, serde_norway::from_str(&text).unwrap()));
+        }
+    }
+    documents
+}
+
+fn catalogue_of(documents: &[(AssetKind, String, Value)]) -> Catalogue {
+    Catalogue::new(documents.iter().map(|(kind, id, document)| {
+        load_value(*kind, document).unwrap_or_else(|issues| panic!("{id}: {issues:#?}"))
+    }))
+}
+
+/// The findings of the examples after `change` was applied to the document
+/// of each asset named.
+/// A change to the document of one example.
+type Change<'a> = (AssetKind, &'a str, &'a dyn Fn(&mut Value));
+
+fn findings_after(changes: &[Change<'_>]) -> Vec<Finding> {
+    let mut documents = documents();
+    for (kind, id, change) in changes {
+        let document = documents
+            .iter_mut()
+            .find(|(of, name, _)| of == kind && name == id)
+            .unwrap_or_else(|| panic!("no example {id}"));
+        change(&mut document.2);
+    }
+    catalogue_of(&documents).check()
+}
+
+#[track_caller]
+fn assert_finding(findings: &[Finding], id: &str, path: &str, rule: &str) {
+    assert!(
+        findings.iter().any(|finding| finding.id == id
+            && finding.issue.path == path
+            && finding.issue.rule == rule),
+        "no finding `{rule}` at `{id}{path}` in {findings:#?}"
+    );
+}
+
+const DIMENSION: AssetKind = AssetKind::Dimension;
+const DATASET: AssetKind = AssetKind::Dataset;
+const VIEW: AssetKind = AssetKind::View;
+const BUSINESS: AssetKind = AssetKind::BusinessMetric;
+const TECHNICAL: AssetKind = AssetKind::TechnicalMetric;
+
+// scenario: P1-CAT-001
+#[test]
+fn the_examples_are_one_consistent_catalogue() {
+    let catalogue = catalogue_of(&documents());
+    assert_eq!(
+        catalogue.check(),
+        [],
+        "the examples resolve among themselves"
+    );
+
+    let view = catalogue.view("claims_overview").unwrap();
+    let members = catalogue.view_members(view);
+    assert_eq!(
+        members.measures.keys().copied().collect::<Vec<_>>(),
+        [
+            "claim_count",
+            "indemnity_paid",
+            "paid_total",
+            "payment_count"
+        ]
+    );
+    let claim_count = &members.measures["claim_count"];
+    assert_eq!(claim_count.dataset.id, "claims");
+    assert_eq!(claim_count.path, "claim_payments.claims");
+    assert_eq!(claim_count.measure.additivity, Additivity::Additive);
+    assert_eq!(
+        members.fields.keys().copied().collect::<Vec<_>>(),
+        [
+            "cause_cd",
+            "line_of_business",
+            "paid_at",
+            "payment_type",
+            "region_cd",
+            "reported_at"
+        ]
+    );
+    // What the dataset says a field stands for, and what the view says instead.
+    assert_eq!(members.fields["paid_at"].dimension, Some("accounting_date"));
+    assert_eq!(members.fields["reported_at"].dimension, Some("report_date"));
+    assert_eq!(members.fields["cause_cd"].dimension, None);
+    assert_eq!(members.fields["line_of_business"].dataset.id, "products");
+    assert_eq!(
+        members.fields["line_of_business"].path,
+        "claim_payments.claims.policies.products"
+    );
+
+    assert!(catalogue.dimension("region").is_some());
+    assert!(catalogue.dataset("claims").is_some());
+    assert_eq!(
+        catalogue
+            .business_metric("indemnity_severity")
+            .unwrap()
+            .version,
+        2
+    );
+    assert_eq!(
+        catalogue.technical_metric("tm_paid_total").unwrap().view,
+        "claims_overview"
+    );
+    let implementations: Vec<_> = catalogue
+        .implementations("paid_total")
+        .iter()
+        .map(|metric| metric.id.as_str())
+        .collect();
+    assert_eq!(implementations, ["tm_paid_total", "tm_paid_total_fast"]);
+    assert!(catalogue.implementations("nothing").is_empty());
+}
+
+// scenario: P1-CAT-002
+#[test]
+fn an_asset_given_twice_is_reported_and_the_first_kept() {
+    let mut documents = documents();
+    let mut second = documents
+        .iter()
+        .find(|(kind, id, _)| *kind == BUSINESS && id == "paid_total")
+        .unwrap()
+        .clone();
+    second.2["definition"] = json!("Another definition.");
+    documents.push(second);
+    // A dimension may have the id a metric has; kinds do not share names.
+    let mut dimension = documents
+        .iter()
+        .find(|(kind, id, _)| *kind == DIMENSION && id == "country")
+        .unwrap()
+        .clone();
+    dimension.2["id"] = json!("paid_total");
+    documents.push(dimension);
+
+    let catalogue = catalogue_of(&documents);
+    let findings = catalogue.check();
+    assert_eq!(findings.len(), 1, "{findings:#?}");
+    assert_finding(&findings, "paid_total", "", "repeated");
+    assert_eq!(findings[0].kind, BUSINESS);
+    assert_eq!(
+        catalogue.business_metric("paid_total").unwrap().definition,
+        "Everything paid on claims in the period."
+    );
+    assert!(catalogue.dimension("paid_total").is_some());
+    assert_eq!(
+        findings[0].to_string(),
+        "metrics/paid_total /: There are two assets `paid_total` in `metrics` [repeated]"
+    );
+}
+
+// scenario: P1-CAT-003
+#[test]
+fn a_dimension_named_by_another_asset_exists_and_fits() {
+    let findings = findings_after(&[
+        (DIMENSION, "region", &|d| d["parent"] = json!("continent")),
+        (DIMENSION, "country", &|d| {
+            d["parent"] = json!("line_of_business")
+        }),
+        (DIMENSION, "line_of_business", &|d| {
+            d["parent"] = json!("country")
+        }),
+        (DATASET, "policies", &|d| {
+            d["fields"][2]["dimension"] = json!("territory")
+        }),
+        (DATASET, "products", &|d| {
+            d["fields"][1]["dimension"] = json!("accounting_date")
+        }),
+    ]);
+    assert_finding(&findings, "region", "/parent", "unresolved");
+    assert_finding(&findings, "country", "/parent", "cycle");
+    assert_finding(&findings, "line_of_business", "/parent", "cycle");
+    assert_finding(&findings, "policies", "/fields/2/dimension", "unresolved");
+    assert_finding(
+        &findings,
+        "products",
+        "/fields/1/dimension",
+        "type_mismatch",
+    );
+    let mismatch = findings
+        .iter()
+        .find(|finding| finding.issue.rule == "type_mismatch")
+        .unwrap();
+    assert_eq!(
+        mismatch.issue.message,
+        "The field `line_of_business` is string and the dimension `accounting_date` is time"
+    );
+    // What follows from the field that now stands for another dimension: the
+    // view reaches that one twice, and a scope names one the view lost.
+    assert_finding(
+        &findings,
+        "claims_overview",
+        "/paths/3/fields/0",
+        "dimension_twice",
+    );
+    assert_finding(
+        &findings,
+        "tm_paid_total_fast",
+        "/coverage/scope/line_of_business",
+        "scope",
+    );
+    assert_eq!(findings.len(), 7, "{findings:#?}");
+
+    // A parent that leads into a cycle without being part of it is not in a cycle.
+    let findings = findings_after(&[
+        (DIMENSION, "country", &|d| {
+            d["parent"] = json!("line_of_business")
+        }),
+        (DIMENSION, "line_of_business", &|d| {
+            d["parent"] = json!("country")
+        }),
+    ]);
+    assert_eq!(
+        findings.len(),
+        2,
+        "region points into the cycle: {findings:#?}"
+    );
+}
+
+// scenario: P1-CAT-004
+#[test]
+fn a_join_goes_to_a_dataset_that_has_the_key() {
+    let findings = findings_after(&[
+        (DATASET, "claims", &|d| {
+            d["joins"][0]["to"] = json!("contracts")
+        }),
+        (DATASET, "claim_payments", &|d| {
+            d["joins"][0]["on"][0]["to_field"] = json!("claim_no")
+        }),
+        (DATASET, "policies", &|d| {
+            d["joins"][0]["on"] = json!([{ "field": "policy_id", "to_field": "product_cd" }]);
+        }),
+    ]);
+    assert_finding(&findings, "claims", "/joins/0/to", "unresolved");
+    assert_finding(
+        &findings,
+        "claim_payments",
+        "/joins/0/on/0/to_field",
+        "unresolved",
+    );
+    assert_finding(&findings, "policies", "/joins/0/on/0", "type_mismatch");
+    // The view walked the join that is gone.
+    assert_finding(&findings, "claims_overview", "/paths/2/path", "join");
+    assert_finding(&findings, "claims_overview", "/paths/3/path", "join");
+    let rest: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.kind != DATASET && finding.kind != VIEW)
+        .collect();
+    assert!(
+        rest.iter().all(|finding| finding.issue.rule == "scope"),
+        "what else follows is the scope that lost its field: {rest:#?}"
+    );
+}
+
+// scenario: P1-CAT-005
+#[test]
+fn a_view_walks_joins_that_exist_and_takes_in_what_is_there() {
+    let findings = findings_after(&[(VIEW, "claims_overview", &|d| {
+        d["paths"][1]["measures"] = json!(["claim_total"]);
+        d["paths"][1]["fields"][0] = json!("cause_code");
+        d["paths"][1]["fields"][1]["dimension"] = json!("notification_date");
+        d["paths"][2]["path"] = json!("claim_payments.policies");
+        d["paths"][3]["path"] = json!("claim_payments.claims.policies.catalogue");
+        d["paths"][0]["fields"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "name": "payment_id", "dimension": "accounting_date" }));
+    })]);
+    let view: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.kind == VIEW)
+        .cloned()
+        .collect();
+    assert_finding(
+        &view,
+        "claims_overview",
+        "/paths/1/measures/0",
+        "unresolved",
+    );
+    assert_finding(&view, "claims_overview", "/paths/1/fields/0", "unresolved");
+    assert_finding(
+        &view,
+        "claims_overview",
+        "/paths/1/fields/1/dimension",
+        "unresolved",
+    );
+    assert_finding(&view, "claims_overview", "/paths/2/path", "join");
+    assert_finding(&view, "claims_overview", "/paths/3/path", "join");
+    // A number is not a day, and the dimension already has `paid_at`.
+    assert_finding(
+        &view,
+        "claims_overview",
+        "/paths/0/fields/2/dimension",
+        "type_mismatch",
+    );
+    assert_finding(
+        &view,
+        "claims_overview",
+        "/paths/0/fields/2",
+        "dimension_twice",
+    );
+    assert_eq!(view.len(), 7, "{view:#?}");
+    let join = view
+        .iter()
+        .find(|finding| finding.issue.path == "/paths/2/path")
+        .unwrap();
+    assert_eq!(
+        join.issue.message,
+        "`claim_payments` has no join to `policies`"
+    );
+
+    let findings = findings_after(&[(VIEW, "claims_overview", &|d| {
+        d["root"] = json!("payments");
+        d["paths"] =
+            json!([{ "path": "payments", "measures": ["paid_total"], "fields": ["paid_at"] }]);
+    })]);
+    let view: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.kind == VIEW)
+        .collect();
+    assert_eq!(
+        view.len(),
+        1,
+        "a view without its root is reported once: {view:#?}"
+    );
+    assert_eq!(
+        (view[0].issue.path.as_str(), view[0].issue.rule.as_str()),
+        ("/root", "unresolved")
+    );
+}
+
+// scenario: P1-CAT-006
+#[test]
+fn a_technical_metric_names_what_its_view_and_the_dictionary_have() {
+    let findings = findings_after(&[
+        (TECHNICAL, "tm_indemnity_severity", &|d| {
+            d["implements"]["version"] = json!(1);
+            d["numerator"]["name"] = json!("paid_sum");
+            d["numerator"]["filter"][0]["member"] = json!("payment_kind");
+            d["agg_time_dimension"] = json!("payment_type");
+        }),
+        (TECHNICAL, "tm_expense_share", &|d| {
+            d["implements"]["metric"] = json!("expense_ratio");
+            d["agg_time_dimension"] = json!("booked_at");
+        }),
+        (TECHNICAL, "tm_paid_year_to_date", &|d| {
+            d["view"] = json!("payments_overview")
+        }),
+    ]);
+    assert_finding(
+        &findings,
+        "tm_indemnity_severity",
+        "/implements/version",
+        "version",
+    );
+    assert_finding(
+        &findings,
+        "tm_indemnity_severity",
+        "/numerator",
+        "unresolved",
+    );
+    assert_finding(
+        &findings,
+        "tm_indemnity_severity",
+        "/numerator/filter/0/member",
+        "unresolved",
+    );
+    assert_finding(
+        &findings,
+        "tm_indemnity_severity",
+        "/agg_time_dimension",
+        "not_time",
+    );
+    assert_finding(
+        &findings,
+        "tm_expense_share",
+        "/implements/metric",
+        "unresolved",
+    );
+    assert_finding(
+        &findings,
+        "tm_expense_share",
+        "/agg_time_dimension",
+        "unresolved",
+    );
+    assert_finding(&findings, "tm_paid_year_to_date", "/view", "unresolved");
+    assert_eq!(findings.len(), 7, "{findings:#?}");
+    let version = findings
+        .iter()
+        .find(|finding| finding.issue.rule == "version")
+        .unwrap();
+    assert!(
+        version.issue.message.starts_with(
+            "This implements version 1 of `indemnity_severity`, which is at version 2"
+        ),
+        "{}",
+        version.issue.message
+    );
+}
+
+// scenario: P1-CAT-007
+#[test]
+fn a_technical_metric_built_on_another() {
+    // The example is built on `tm_paid_total` and resolves.
+    let catalogue = catalogue_of(&documents());
+    let built = catalogue.technical_metric("tm_paid_per_claim").unwrap();
+    assert_eq!(built.calculation.inputs()[0].name, "tm_paid_total");
+
+    let findings = findings_after(&[
+        // Itself, and round by way of another.
+        (TECHNICAL, "tm_paid_total", &|d| {
+            d["input"] = json!("tm_paid_per_claim")
+        }),
+        (TECHNICAL, "tm_expenses_prior_year", &|d| {
+            d["input"] = json!({ "name": "tm_expenses_prior_year" });
+        }),
+    ]);
+    assert_finding(&findings, "tm_paid_total", "/input", "cycle");
+    assert_finding(&findings, "tm_paid_per_claim", "/inputs/0", "cycle");
+    assert_finding(&findings, "tm_expenses_prior_year", "/input", "cycle");
+    assert_eq!(findings.len(), 3, "{findings:#?}");
+
+    let mut documents = documents();
+    // A second view, a metric on it, and a metric named as a measure is.
+    let mut view = documents
+        .iter()
+        .find(|(kind, _, _)| *kind == VIEW)
+        .unwrap()
+        .clone();
+    view.2["id"] = json!("payments_only");
+    view.2["paths"] =
+        json!([{ "path": "claim_payments", "measures": ["paid_total"], "fields": ["paid_at"] }]);
+    documents.push((VIEW, "payments_only".to_owned(), view.2));
+    for (kind, id, document) in &mut documents {
+        if *kind != TECHNICAL {
+            continue;
+        }
+        match id.as_str() {
+            "tm_paid_total" => document["view"] = json!("payments_only"),
+            "tm_paid_year_to_date" => document["id"] = json!("claim_count"),
+            _ => {}
+        }
+    }
+    let findings = catalogue_of(&documents).check();
+    assert_finding(&findings, "tm_paid_per_claim", "/inputs/0", "other_view");
+    // `claim_count` is now a measure of the view and a technical metric.
+    assert_finding(&findings, "claim_count", "/id", "ambiguous");
+    assert_finding(
+        &findings,
+        "tm_indemnity_severity",
+        "/denominator",
+        "ambiguous",
+    );
+    assert_finding(&findings, "tm_paid_per_claim", "/inputs/1", "ambiguous");
+    let rules: Vec<_> = findings
+        .iter()
+        .map(|finding| finding.issue.rule.as_str())
+        .collect();
+    assert!(
+        rules
+            .iter()
+            .all(|rule| ["other_view", "ambiguous"].contains(rule)),
+        "{findings:#?}"
+    );
+}
+
+// scenario: P1-CAT-008
+#[test]
+fn what_cannot_be_summed_over_time_is_not_accumulated() {
+    let findings = findings_after(&[(VIEW, "claims_overview", &|d| {
+        d["paths"][0]["measures"] = json!([
+            "paid_total",
+            "indemnity_paid",
+            "payment_count",
+            "payee_count"
+        ]);
+    })]);
+    assert_eq!(findings, [], "taking a measure in is not using it");
+
+    let with_payee_count = |d: &mut Value| {
+        d["paths"][0]["measures"] = json!([
+            "paid_total",
+            "indemnity_paid",
+            "payment_count",
+            "payee_count"
+        ]);
+    };
+    let findings = findings_after(&[
+        (VIEW, "claims_overview", &with_payee_count),
+        (TECHNICAL, "tm_paid_year_to_date", &|d| {
+            d["input"] = json!("payee_count")
+        }),
+        // Through a technical metric of one input, the answer is its input's.
+        (TECHNICAL, "tm_paid_total", &|d| {
+            d["input"] = json!("payee_count")
+        }),
+        (TECHNICAL, "tm_paid_trailing_year", &|d| {
+            d["input"] = json!("tm_paid_total")
+        }),
+    ]);
+    assert_finding(&findings, "tm_paid_year_to_date", "/input", "not_additive");
+    assert_finding(&findings, "tm_paid_trailing_year", "/input", "not_additive");
+    assert_eq!(findings.len(), 2, "{findings:#?}");
+
+    // Anything calculated cannot be summed; a simple metric on an additive measure can.
+    let findings = findings_after(&[
+        (TECHNICAL, "tm_paid_year_to_date", &|d| {
+            d["input"] = json!("tm_expense_share")
+        }),
+        (TECHNICAL, "tm_paid_trailing_year", &|d| {
+            d["input"] = json!("tm_paid_total")
+        }),
+    ]);
+    assert_finding(&findings, "tm_paid_year_to_date", "/input", "not_additive");
+    assert_eq!(findings.len(), 1, "{findings:#?}");
+}
+
+// scenario: P1-CAT-009
+#[test]
+fn the_scope_of_coverage_names_dimensions_and_values_the_view_has() {
+    let findings = findings_after(&[(TECHNICAL, "tm_paid_total_fast", &|d| {
+        d["coverage"]["scope"] = json!({
+            "line_of_business": ["MOTOR", "MARINE"],
+            "country": ["XX"],
+            "channel": ["DIRECT"],
+            "region": ["anything"],
+        });
+    })]);
+    assert_finding(
+        &findings,
+        "tm_paid_total_fast",
+        "/coverage/scope/line_of_business/1",
+        "scope",
+    );
+    // A dimension the view has no field for; its values are not listed, so they are not judged.
+    assert_finding(
+        &findings,
+        "tm_paid_total_fast",
+        "/coverage/scope/country",
+        "scope",
+    );
+    assert_finding(
+        &findings,
+        "tm_paid_total_fast",
+        "/coverage/scope/channel",
+        "unresolved",
+    );
+    assert_eq!(findings.len(), 3, "{findings:#?}");
+}
+
+// scenario: P1-CAT-010
+#[test]
+fn several_implementations_of_one_business_metric() {
+    let findings = findings_after(&[(TECHNICAL, "tm_paid_total_fast", &|d| {
+        d["profile"]["role"] = json!("primary");
+        d["priority"] = json!(0);
+    })]);
+    assert_finding(&findings, "tm_paid_total_fast", "/profile/role", "primary");
+    assert_finding(&findings, "tm_paid_total_fast", "/priority", "priority");
+    assert_eq!(findings.len(), 2, "{findings:#?}");
+    assert_eq!(
+        findings[0].issue.message,
+        "`tm_paid_total` is already the primary implementation of `paid_total`"
+    );
+
+    // The same priority is fine where the two cannot hold the same data:
+    // periods that do not meet, or a dimension that keeps them apart.
+    let apart_in_time: [Change<'_>; 2] = [
+        (TECHNICAL, "tm_paid_total", &|d| {
+            d["coverage"] = json!({ "to": "2024-12-31" })
+        }),
+        (TECHNICAL, "tm_paid_total_fast", &|d| {
+            d["priority"] = json!(0)
+        }),
+    ];
+    assert_eq!(findings_after(&apart_in_time), []);
+    let touching: [Change<'_>; 2] = [
+        (TECHNICAL, "tm_paid_total", &|d| {
+            d["coverage"] = json!({ "to": "2025-01-01" })
+        }),
+        (TECHNICAL, "tm_paid_total_fast", &|d| {
+            d["priority"] = json!(0)
+        }),
+    ];
+    assert_finding(
+        &findings_after(&touching),
+        "tm_paid_total_fast",
+        "/priority",
+        "priority",
+    );
+    let apart_in_scope: [Change<'_>; 2] = [
+        (TECHNICAL, "tm_paid_total", &|d| {
+            d["coverage"] = json!({ "scope": { "line_of_business": ["LIABILITY"] } });
+        }),
+        (TECHNICAL, "tm_paid_total_fast", &|d| {
+            d["priority"] = json!(0)
+        }),
+    ];
+    assert_eq!(findings_after(&apart_in_scope), []);
+    // A deprecated implementation serves nothing and is not compared.
+    let deprecated: [Change<'_>; 1] = [(TECHNICAL, "tm_paid_total_fast", &|d| {
+        d["priority"] = json!(0);
+        d["profile"]["role"] = json!("deprecated");
+    })];
+    assert_eq!(findings_after(&deprecated), []);
+}
+
+// scenario: P1-CAT-011
+#[test]
+fn two_business_metrics_are_not_called_the_same() {
+    let findings = findings_after(&[
+        (BUSINESS, "paid_total", &|d| {
+            d["name"] = json!(" indemnity SEVERITY ")
+        }),
+        (BUSINESS, "paid_per_claim", &|d| {
+            d["synonyms"] = json!(["Average indemnity per claim", "Paid per claim"]);
+        }),
+    ]);
+    assert_finding(&findings, "paid_total", "/name", "same_name");
+    assert_finding(&findings, "paid_per_claim", "/synonyms/0", "same_name");
+    assert_eq!(
+        findings.len(),
+        2,
+        "a metric may repeat its own name: {findings:#?}"
+    );
+    assert_eq!(
+        findings[0].issue.message,
+        "The metric `indemnity_severity` is also called `Average indemnity per claim`"
+    );
+}
+
+// scenario: P1-CAT-012
+#[test]
+fn everything_is_reported_at_once_in_one_order() {
+    let changes: [Change<'_>; 5] = [
+        (TECHNICAL, "tm_paid_total", &|d| {
+            d["view"] = json!("nowhere")
+        }),
+        (DIMENSION, "region", &|d| d["parent"] = json!("continent")),
+        (BUSINESS, "paid_total", &|d| {
+            d["name"] = json!("Indemnity severity")
+        }),
+        (DATASET, "claims", &|d| {
+            d["fields"][1]["dimension"] = json!("contract")
+        }),
+        (VIEW, "claims_overview", &|d| {
+            d["paths"][1]["measures"] = json!(["claim_total"])
+        }),
+    ];
+    let findings = findings_after(&changes);
+    let order: Vec<_> = findings
+        .iter()
+        .map(|finding| (finding.kind, finding.id.as_str()))
+        .collect();
+    let mut sorted = order.clone();
+    sorted.sort();
+    assert_eq!(
+        order, sorted,
+        "by kind in the order of reference, then by id"
+    );
+    for kind in AssetKind::ALL {
+        assert!(
+            findings.iter().any(|finding| finding.kind == kind),
+            "{kind:?} in {findings:#?}"
+        );
+    }
+    assert_eq!(
+        findings,
+        findings_after(&changes),
+        "the same assets, the same findings"
+    );
+
+    // Each of the examples is still a valid document: these are findings of
+    // the second tier only.
+    for (kind, id, document) in documents() {
+        let asset: Asset = load_value(kind, &document).unwrap();
+        assert_eq!(asset.id(), id);
+    }
+}
