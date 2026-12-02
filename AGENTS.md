@@ -1,6 +1,6 @@
 # pp-cube-engine
 
-A Rust compile kernel: Cube data model + query + context in, SQL + parameters out, for Presto, Doris and Druid. It compiles; it never executes SQL. Planning is done by upstream `cubesqlplanner`, vendored unmodified.
+A metric semantic layer, built around a Rust compile kernel. The kernel takes a Cube data model, a query and a context and returns SQL and parameters for Presto, Doris and Druid; it compiles and never executes SQL, and planning is done by upstream `cubesqlplanner`, vendored unmodified. The layer above it defines, releases and serves metrics; only the kernel exists today. The design is `docs/design/semantic-layer.md`.
 
 This repository is public. Commits, pull requests, issues and notes carry no internal system names, hostnames, credentials or business data. Fixtures use neutral names.
 
@@ -26,10 +26,11 @@ First use in a fresh clone: `scripts/vendor-sync.sh` (a plain `git submodule upd
 3. **Golden snapshots change only when the change's spec delta says the output changes.** Review with `cargo insta review`; pending snapshots are never committed.
 4. **Every scenario you implement gets a test naming its id**: `// scenario: B0-AGG-003`.
 5. **Harness changes travel alone.** A pull request touching a harness path (`.github/`, `scripts/`, `AGENTS.md`, `CLAUDE.md`, `.agents/`, `.claude/`, `.codex/`, `.omp/`, `docs/agents/`, lint and toolchain configuration) touches nothing else.
-6. **Stay inside the current baseline level.** Anything beyond it becomes an issue labelled `after-baseline`.
+6. **Stay inside the current baseline level and the current phase.** The kernel supports a baseline of Cube features; the layer above it is delivered in the phases of the design. Anything beyond either becomes an issue labelled `after-baseline`.
 7. **The owner merges and releases.** Automate delivery through Ready; owner reviews the final head and merges. Only the owner pushes a release tag.
 8. **A change is one capability, sized by work.** Each pull request delivers one independently usable capability. Plan a change as about 2–3 working days of work, up to 4–5 when the capability needs it. There is no line or file limit; do not split a capability to stay small.
 9. **Test and framework optimization travels in its own batch.** A capability pull request carries the tests its capability needs and no more. Reworking existing test cases, fixtures or the test framework is collected and done once, in a dedicated pull request, not spread across capability pull requests or repeated.
+10. **The kernel's contract is Cube's and is not extended.** What the layer above defines is projected to a valid Cube model. Crates above the kernel depend on it; the kernel depends on none of them. Serving calls no generative model.
 
 ## Stop conditions
 
@@ -61,7 +62,8 @@ One agent at a time owns a change's branch. Review by a second model is on deman
 | `docs/agents/verification.md` | a check fails, a tool is missing, or you need a tier beyond `ci` |
 | `docs/agents/cube-core.md` | the Cube Core comparison fails, or the upstream pin moves |
 | `docs/agents/skills.md` | choosing a skill for a task |
-| `docs/agents/glossary.md` | a project term is unclear (B0, B1, facade, adapter, golden, scenario) |
+| `docs/agents/glossary.md` | a project term is unclear (B0, B1, facade, adapter, golden, scenario, asset, projection) |
+| `docs/design/semantic-layer.md` | working on anything above the kernel: assets, validation, release, projection, the metric service |
 | `docs/agents/release.md` | preparing a release, or changing the release workflow |
 | `docs/agents/launch.md` | setting up or starting an agent session (tokens, local guard) |
 | `vendor/AGENTS.md` | reading upstream code or anything about the upstream pin |
