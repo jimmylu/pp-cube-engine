@@ -1,0 +1,5 @@
+id: paid_net_of_expenses
+version: 1
+name: Paid, net of expenses
+definition: Paid losses less claim expenses.
+owner: claims-analytics

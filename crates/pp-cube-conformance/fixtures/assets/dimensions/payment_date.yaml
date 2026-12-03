@@ -1,0 +1,5 @@
+id: payment_date
+version: 1
+name: Payment date
+type: time
+data_type: time

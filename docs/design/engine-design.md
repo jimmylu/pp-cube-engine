@@ -29,8 +29,8 @@ Two things changed. The project's scope widened on 2026-12-01 from a compile ker
 2. **The kernel's contract is Cube's model format and query format.** The baseline narrows them and does not extend them. A concept Cube does not have, such as a business metric or a dimension shared across datasets, lives in the layer above and is projected to a valid Cube model at release.
 3. **The Rust kernel is "the upstream planner as it is, plus our own adapter layer".** This route is built: both baseline levels are delivered on three engines, `vendor/` is read-only and no upstream line is changed.
 4. **The adapter is this project's own.** 0.4 planned to copy upstream's test fixtures and rework them. That was not done; the fixtures served as a reference for how the interfaces are used, and the repository holds no file copied from upstream.
-5. **Both baseline levels are delivered.** Of eighty-five shared execution cases, Presto 0.296 and Doris 2.1.8 execute all; Druid 26.0 executes eighty-two and refuses the other three, ungrouped queries, by name.
-6. **Agreement with Cube Core is "equal, or better with evidence".** On Presto the SQL of all eighty-five cases equals Cube Core 1.8.28 but for its default row limit. On Druid fifty-five are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-four. Those twenty-seven are the kernel's own, and every run checks the claim against Cube Core and Druid.
+5. **Both baseline levels are delivered.** Of ninety-four shared execution cases, Presto 0.296 and Doris 2.1.8 execute all; Druid 26.0 executes ninety-one and refuses the other three, ungrouped queries, by name.
+6. **Agreement with Cube Core is "equal, or better with evidence".** On Presto the SQL of all ninety-four cases equals Cube Core 1.8.28 but for its default row limit. On Druid sixty-one are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-seven. Those twenty-seven are the kernel's own, and every run checks the claim against Cube Core and Druid.
 7. **The kernel compiles and does not execute.** Execution is now in this project, but in the semantic layer's execution component, not in the kernel.
 
 ## 1 Order and scope
@@ -89,9 +89,9 @@ The findings above are from before the kernel was built and are kept as the basi
 
 | Finding | How it is verified |
 | --- | --- |
-| The dialect templates work on three engines | Eighty-five shared execution cases are compiled live and executed on disposable Presto 0.296, Doris 2.1.8 and Druid 26.0.0, and compared row by row with expected results |
-| Output agrees with Cube Core | The same model and query go to Cube Core 1.8.28, the release of the pinned commit. On Presto, SQL and parameters are equal for all eighty-five cases but for the `LIMIT 10000` Cube's API layer adds |
-| On Druid the kernel can do more than Cube Core | Cube Core refuses three cases and writes SQL Druid rejects for twenty-four. A case states the relation, and the check verifies it every run (kernel design 6.3, 6.10) |
+| The dialect templates work on three engines | Ninety-four shared execution cases are compiled live and executed on disposable Presto 0.296, Doris 2.1.8 and Druid 26.0.0, and compared row by row with expected results |
+| Output agrees with Cube Core | The same model and query go to Cube Core 1.8.28, the release of the pinned commit. On Presto, SQL and parameters are equal for all ninety-four cases but for the `LIMIT 10000` Cube's API layer adds |
+| On Druid the kernel can do more than Cube Core | Cube Core refuses three cases and writes SQL Druid rejects for twenty-seven. A case states the relation, and the check verifies it every run (kernel design 6.3, 6.10) |
 | It builds on Linux and aarch64 | The whole test suite, goldens included, runs on aarch64; the image is built for amd64 and arm64 |
 | Output is deterministic | Every golden case is compiled by several processes and compared |
 | A domain scenario works | A property-insurance model of nine cubes and two views: of thirty-three business questions twenty-six compile, fifteen of them executed on the engines |

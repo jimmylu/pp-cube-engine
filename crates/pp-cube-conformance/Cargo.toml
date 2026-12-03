@@ -13,6 +13,8 @@ workspace = true
 [dependencies]
 pp-cube-compile = { path = "../pp-cube-compile" }
 pp-cube-model = { path = "../pp-cube-model" }
+pp-semantic-model = { path = "../pp-semantic-model" }
+pp-semantic-projection = { path = "../pp-semantic-projection" }
 serde_json = "1.0.154"
 
 [dev-dependencies]

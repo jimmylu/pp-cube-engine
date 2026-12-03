@@ -1,17 +1,13 @@
 ---
 source: crates/pp-semantic-projection/tests/projection.rs
-expression: "serde_norway::to_string(model).unwrap()"
+expression: text
 ---
 cubes:
 - name: claim_payments
-  sql_table: null
   sql: SELECT * FROM dw.ins_claim_payment WHERE is_reversed = FALSE AND paid_at IS NOT NULL
   data_source: warehouse
-  sql_alias: null
-  title: null
   description: One row a payment made on a claim.
   public: false
-  meta: null
   joins:
   - name: claims
     relationship: many_to_one
@@ -21,176 +17,82 @@ cubes:
     sql: '{CUBE}.payment_id'
     type: number
     primary_key: true
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: claim_id
     sql: '{CUBE}.claim_id'
     type: number
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: payment_type
     sql: '{CUBE}.payment_type'
     type: string
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: paid_at
     sql: '{CUBE}.paid_at'
     type: time
     primary_key: false
-    title: null
     description: When the payment was booked.
-    public: null
-    meta: null
   - name: paid_amount
     sql: '{CUBE}.paid_amount'
     type: number
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: payee_id
     sql: COALESCE({CUBE}.payee_id, 0)
     type: number
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: is_reversed
     sql: '{CUBE}.is_reversed'
     type: boolean
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
   measures:
   - name: paid_total
     type: sum
     sql: '{CUBE}.paid_amount'
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: indemnity_paid
     type: sum
     sql: '{CUBE}.paid_amount'
     filters:
     - sql: '{CUBE}.payment_type = ''INDEMNITY'''
-    title: null
     description: Paid without claim expenses.
-    public: null
-    meta: null
-    format: null
   - name: payment_count
     type: count
-    sql: null
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: payee_count
     type: count_distinct
     sql: COALESCE({CUBE}.payee_id, 0)
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: payee_count_estimate
     type: count_distinct_approx
     sql: COALESCE({CUBE}.payee_id, 0)
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: largest_payment
     type: max
     sql: '{CUBE}.paid_amount'
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: smallest_payment
     type: min
     sql: '{CUBE}.paid_amount'
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: average_payment
     type: avg
     sql: '{CUBE}.paid_amount'
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: tm_expense_share__expenses_filtered
     type: sum
     sql: '{CUBE}.paid_amount'
     filters:
     - sql: '{CUBE}.payment_type = ''EXPENSE'''
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: tm_expense_share
     type: number
     sql: ({tm_expense_share__expenses_filtered} / NULLIF({paid_total}, 0))
-    filters: []
-    title: null
-    description: null
-    public: null
     meta:
       business_metric: expense_share
       technical_metric: tm_expense_share
       version: 1
-    format: null
   - name: tm_expenses_prior_year__filtered
     type: sum
     sql: '{CUBE}.paid_amount'
     filters:
     - sql: '{CUBE}.payment_type = ''EXPENSE'''
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: tm_expenses_prior_year
     type: number
     sql: '{tm_expenses_prior_year__filtered}'
-    filters: []
-    title: null
-    description: null
-    public: null
     meta:
       business_metric: expenses_prior_year
       technical_metric: tm_expenses_prior_year
       version: 1
-    format: null
     multi_stage: true
     time_shift:
     - time_dimension: paid_at
@@ -201,42 +103,23 @@ cubes:
     sql: '{CUBE}.paid_amount'
     filters:
     - sql: '{CUBE}.payment_type = ''INDEMNITY'''
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: tm_indemnity_severity
     type: number
     sql: '{tm_indemnity_severity__numerator_filtered} / NULLIF({claims.claim_count}, 0)'
-    filters: []
     title: Indemnity severity, from payments
     description: The filter is stated here; the measure does not carry it.
-    public: null
     meta:
       business_metric: indemnity_severity
       technical_metric: tm_indemnity_severity
       version: 2
-    format: null
   - name: tm_indemnity_severity_prior_year__indemnity_filtered
     type: sum
     sql: '{CUBE}.paid_amount'
     filters:
     - sql: '{CUBE}.payment_type = ''INDEMNITY'''
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: tm_indemnity_severity_prior_year__indemnity_shifted
     type: number
     sql: '{tm_indemnity_severity_prior_year__indemnity_filtered}'
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
     multi_stage: true
     time_shift:
     - time_dimension: paid_at
@@ -245,12 +128,6 @@ cubes:
   - name: tm_indemnity_severity_prior_year__claims_shifted
     type: number
     sql: '{claims.tm_indemnity_severity_prior_year__claims_filtered}'
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
     multi_stage: true
     time_shift:
     - time_dimension: paid_at
@@ -259,25 +136,14 @@ cubes:
   - name: tm_indemnity_severity_prior_year
     type: number
     sql: '{tm_indemnity_severity_prior_year__indemnity_shifted} / NULLIF({tm_indemnity_severity_prior_year__claims_shifted}, 0)'
-    filters: []
-    title: null
-    description: null
-    public: null
     meta:
       business_metric: indemnity_severity_prior_year
       technical_metric: tm_indemnity_severity_prior_year
       version: 1
-    format: null
     multi_stage: true
   - name: tm_paid_growth_annual__paid_prior_shifted
     type: number
     sql: '{paid_total}'
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
     multi_stage: true
     time_shift:
     - time_dimension: paid_at
@@ -286,137 +152,77 @@ cubes:
   - name: tm_paid_growth_annual
     type: number
     sql: ((({paid_total} - {tm_paid_growth_annual__paid_prior_shifted}) / NULLIF({tm_paid_growth_annual__paid_prior_shifted}, 0)) * 100)
-    filters: []
-    title: null
-    description: null
-    public: null
     meta:
       business_metric: paid_growth_annual
       technical_metric: tm_paid_growth_annual
       version: 1
-    format: null
     multi_stage: true
   - name: tm_paid_total
     type: sum
     sql: '{CUBE}.paid_amount'
-    filters: []
-    title: null
-    description: null
-    public: null
     meta:
       business_metric: paid_total
       technical_metric: tm_paid_total
       version: 1
-    format: null
   - name: tm_paid_total_fast
     type: sum
     sql: '{CUBE}.paid_amount'
-    filters: []
-    title: null
-    description: null
-    public: null
     meta:
       business_metric: paid_total
       technical_metric: tm_paid_total_fast
       version: 1
-    format: null
   - name: tm_paid_trailing_year
     type: sum
     sql: '{CUBE}.paid_amount'
-    filters: []
-    title: null
-    description: null
-    public: null
     meta:
       business_metric: paid_trailing_year
       technical_metric: tm_paid_trailing_year
       version: 1
-    format: null
     rolling_window:
       trailing: 12 month
   - name: tm_paid_year_to_date
     type: sum
     sql: '{CUBE}.paid_amount'
-    filters: []
-    title: null
-    description: null
-    public: null
     meta:
       business_metric: paid_year_to_date
       technical_metric: tm_paid_year_to_date
       version: 1
-    format: null
     rolling_window:
       type: to_date
       granularity: year
   - name: tm_paid_per_claim
     type: number
     sql: ({tm_paid_total} / NULLIF({claims.claim_count}, 0))
-    filters: []
-    title: null
     description: Built on another technical metric, so that paid is stated once.
-    public: null
     meta:
       business_metric: paid_per_claim
       technical_metric: tm_paid_per_claim
       version: 1
-    format: null
-  segments: []
 - name: claim_reserves
   sql_table: dw.ins_claim_reserve
-  sql: null
   data_source: warehouse
-  sql_alias: null
-  title: null
-  description: null
   public: false
-  meta: null
-  joins: []
   dimensions:
   - name: claim_id
     sql: '{CUBE}.claim_id'
     type: number
     primary_key: true
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: as_of
     sql: '{CUBE}.as_of'
     type: time
     primary_key: true
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: outstanding
     sql: '{CUBE}.outstanding'
     type: number
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
   measures:
   - name: outstanding_total
     type: sum
     sql: '{CUBE}.outstanding'
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
-  segments: []
 - name: claims
   sql_table: dw.ins_claim
-  sql: null
   data_source: warehouse
-  sql_alias: null
-  title: null
-  description: null
   public: false
-  meta: null
   joins:
   - name: policies
     relationship: many_to_one
@@ -426,65 +232,30 @@ cubes:
     sql: '{CUBE}.claim_id'
     type: number
     primary_key: true
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: policy_id
     sql: '{CUBE}.policy_id'
     type: number
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: cause_cd
     sql: '{CUBE}.cause_cd'
     type: string
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: reported_at
     sql: '{CUBE}.reported_at'
     type: time
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
   measures:
   - name: claim_count
     type: count
-    sql: null
-    filters: []
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
   - name: tm_indemnity_severity_prior_year__claims_filtered
     type: count
-    sql: null
     filters:
     - sql: '{CUBE}.cause_cd IS NOT NULL'
     - sql: ({CUBE}.cause_cd <> 'UNKNOWN' OR {CUBE}.cause_cd IS NULL)
-    title: null
-    description: null
-    public: null
-    meta: null
-    format: null
-  segments: []
 - name: policies
   sql_table: dw.ins_policy
-  sql: null
   data_source: warehouse
-  sql_alias: null
-  title: null
-  description: null
   public: false
-  meta: null
   joins:
   - name: products
     relationship: many_to_one
@@ -494,57 +265,27 @@ cubes:
     sql: '{CUBE}.policy_id'
     type: number
     primary_key: true
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: product_cd
     sql: '{CUBE}.product_cd'
     type: string
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: region_cd
     sql: '{CUBE}.region_cd'
     type: string
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
-  measures: []
-  segments: []
 - name: products
   sql_table: dw.ins_product
-  sql: null
   data_source: warehouse
-  sql_alias: null
-  title: null
-  description: null
   public: false
-  meta: null
-  joins: []
   dimensions:
   - name: product_cd
     sql: '{CUBE}.product_cd'
     type: string
     primary_key: true
-    title: null
-    description: null
-    public: null
-    meta: null
   - name: line_of_business
     sql: '{CUBE}.line_of_business'
     type: string
     primary_key: false
-    title: null
-    description: null
-    public: null
-    meta: null
-  measures: []
-  segments: []
 views:
 - name: claims_overview
   cubes:
