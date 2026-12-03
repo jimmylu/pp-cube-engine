@@ -2,8 +2,8 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.5, public edition |
-| Date | 2026-12-02 |
+| Version | 0.6, public edition |
+| Date | 2026-12-03 |
 | Status | Scope decided by the owner on 2026-12-01; nothing in this document is implemented unless chapter 9 says so |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
 | Companion documents | [Engine design](engine-design.md) and [Engine kernel design](engine-kernel.md), which describe the compile kernel this layer is built around |
@@ -221,26 +221,28 @@ At release, the data layer is projected to the Cube model the kernel compiles. T
 | Logical dataset | A cube: `sql_table`, `data_source`, `joins`; not offered to callers of the metric service |
 | Measure | `measures`: `type`, `sql`, `filters`, `rolling_window` |
 | Field mapping | `dimensions`: `sql`, `type`, `granularities` |
-| Mandatory filter | The cube's `sql`, or a filter the service passes as a security filter |
+| Mandatory filter | The cube's `sql`: the cube selects from its table with the filter, so no query on it, whatever asks, reads a row the filter excludes |
 | Analysis view | A view: one `join_path` and its `includes` for each path |
 | An input with a `filter` | A generated measure with `filters`, in the cube that owns the measure: the measure's type and SQL, and the filter |
-| An input with `offset_window` | A generated measure with `multi_stage` and `time_shift` |
+| An input with `offset_window` | A generated measure with `multi_stage` and `time_shift`, in the cube of the time member |
 | `cumulative` | A generated measure with `rolling_window`: `trailing` for `window`, `to_date` for `grain_to_date` |
-| `simple`, `ratio`, `derived` on one view | A generated measure of type `number` in the view's root cube, added to the view's `includes` |
+| `simple` | A copy of the measure under the metric's name, in the measure's cube, with the input's filter if it has one |
+| `ratio`, `derived` on one view | A generated measure of type `number` in the view's root cube |
+| Every technical metric | Its measure is added to the view's `includes`; helper measures are in no view |
 | A technical metric on several views | No measure; its inputs and expression go to the binding file (4.4) |
 | Row-level permission | Never in the model: the compile context's security filters |
 
 **A technical metric is defined above the view and projected below it.** A Cube view takes members in and cannot define a measure, and a measure belongs to a cube. So the release plane resolves each input to its cube member and writes the metric into the view's root cube. The first example gives, in the cube of payments:
 
 ```yaml
-- name: tm_indemnity_severity__numerator
+- name: tm_indemnity_severity__numerator_filtered
   type: sum
   sql: "{CUBE}.paid_amount"
   filters:
     - sql: "{CUBE}.payment_type = 'INDEMNITY'"
 - name: tm_indemnity_severity
   type: number
-  sql: "{tm_indemnity_severity__numerator} / NULLIF({claims.claim_count}, 0)"
+  sql: "{tm_indemnity_severity__numerator_filtered} / NULLIF({claims.claim_count}, 0)"
   meta: { technical_metric: tm_indemnity_severity, business_metric: indemnity_severity, version: 2 }
 ```
 
@@ -255,13 +257,23 @@ What the kernel was asked, on the pinned planner:
 | Can one measure divide measures of two facts that share only a dimension? | No. The query is refused: no join path connects the cubes |
 | Can one query take a measure from each of two views and a dimension they share? | No, refused. Without a dimension it compiles |
 | Can one query take a measure from each of two facts' cubes and a dimension they share? | Yes: one aggregate per fact, merged on the dimension |
+| Does a generated measure with a filter compile to the same SQL as a measure that carries the filter itself? | Yes, apart from the alias, on the three engines |
+| Can a filter name a field of another cube than its measure's? | Yes, when the measure's cube reaches it; the filter brings its joins, also in a query without dimensions |
+| Can a ratio shift both a measure and a measure of another cube by a time member of the root? | Yes: each side is aggregated with the time member moved, and the two are merged |
+| Can a metric that is shifted or accumulated be asked without a period? | No, refused: it would be computed over all time. The binding file says which metrics need one |
 
 This draws the line. **A technical metric whose inputs sit in one view is one measure of that view**, and filtering, ordering and limiting by it happen in the engine. **A technical metric whose inputs sit in different facts names inputs on several views**; the metric service obtains them at the requested grain and evaluates the expression on the aggregated rows, and it refuses a filter, an order or a limit by that metric that it cannot apply itself. How the inputs are obtained is open (chapter 11).
 
-Not yet asked of the kernel, and the first golden cases of P1:
+What the projection as built does not do, and refuses instead of guessing:
 
-- A filter on an input that is itself a calculated measure. The meta-model as built has no calculated measure in a dataset, only aggregates, so the question arises for an input that is another technical metric. A Cube filter belongs to an aggregating measure, so the filter has to be pushed down to every measure the calculation uses. Where that cannot be done, the technical metric is refused.
-- A filter whose member is in another cube than the measure.
+- A filter on an input that is calculated from other measures (a ratio, a derived metric, a shifted or accumulated one). A Cube filter belongs to an aggregate; pushing it down into each measure a calculation uses is not built. A filter on a `simple` technical metric is projected, since that is an aggregate.
+- A filter with an operator other than `equals`, `notEquals`, `gt`, `gte`, `lt`, `lte`, `set` and `notSet`, and a condition on a time field. A text value with a backslash is refused: it would not mean the same on every engine.
+- A filter on a field the measure's cube does not reach, and a shift by a time member whose cube does not reach the measure.
+- A mandatory filter on a field that is an expression.
+
+`notEquals` keeps rows where the field has no value, as the operator does in a query.
+
+These answers are compiled SQL read by a person and held as golden cases. That the SQL returns the right rows on an engine is not shown yet: executed cases for projected models are tier 3.
 
 Two consequences of using views as Cube means them:
 
@@ -272,7 +284,7 @@ Two consequences of using views as Cube means them:
 
 - **The authority is one field:** `implements` in the technical metric. The direction is technical to business, many to one. A business metric does not list its implementations.
 - **The index database** answers the reverse question: the implementations of a business metric, their coverage and state. It can be rebuilt.
-- **The snapshot** carries a binding file, `bindings.json`, generated beside the Cube model. The kernel does not read it; the metric service does. For each business metric it lists its technical metrics, and for each of them: the views; the measure member, or the inputs with their members and the expression; the member of each dimension in each view; the time member; the profile and the effective definition (4.5); coverage, data source and priority. A Cube view cannot rename a member to a dimension's identifier, which is why the correspondence is written here.
+- **The snapshot** carries a binding file, `bindings.json`, generated beside the Cube model. The kernel does not read it; the metric service does. For each business metric it lists its technical metrics, and for each of them: the views; the measure member, or the inputs with their members and the expression; the member of each dimension in each view; the time member; the profile and the effective definition (4.5); coverage, data source and priority; whether a query on it needs a period. Implementations are listed larger priority first. A Cube view cannot rename a member to a dimension's identifier, which is why the correspondence is written here.
 - **Trace:** every generated measure carries `meta` with the technical metric, the business metric and its version, so compiled SQL leads back to a definition.
 - **Versions:** a technical metric pins the version of the business metric it implements. A new version of the business metric marks its technical metrics for review; admission refuses one that implements a version not released.
 
@@ -424,7 +436,7 @@ One Rust workspace. Existing crates are kept as they are; new crates depend on e
 | --- | --- | --- |
 | Entry | Service API (authoring, release, serving); authoring tools over MCP; client libraries; in-browser validation | Client libraries exist; the rest is new |
 | Authoring | Meta-model and schema generation; three-tier validator; change units, difference, impact; metadata and profile reading | The meta-model, its JSON Schema and tiers 1 and 2 exist as `pp-semantic-model`; the rest is new |
-| Release | Admission and evaluation; snapshot; projection to the Cube model and to the context service | New; the snapshot store exists as the model store |
+| Release | Admission and evaluation; snapshot; projection to the Cube model and to the context service | Projection to the Cube model and the binding file exist as `pp-semantic-projection`; the snapshot store exists as the model store; the rest is new |
 | Serving | Query check and planning; permission enforcement; engine adapters; execution basis | New |
 | Compile kernel | `pp-cube-compile`, `pp-cube-adapter`, `pp-cube-dialect`, `pp-cube-model` | Exists |
 | Verification | Conformance cases, engine tiers, integration kit, the pinned upstream planner | Exists |
@@ -461,7 +473,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, two pieces exist in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). Of the rules on several implementations in 4.5, the catalogue has those that need no logic compared: one primary, and different priorities where coverage overlaps. The effective definition is not built.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, three pieces exist. Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). Of the rules on several implementations in 4.5, the catalogue has those that need no logic compared: one primary, and different priorities where coverage overlaps. The effective definition is not built.
 
 ## 10 Decisions
 
@@ -497,4 +509,4 @@ Decided by the owner on 2026-12-02:
 | 4 | How the service interfaces of today's compile service merge with the new authoring, release and serving interfaces |
 | 5 | How the inputs of a technical metric on several views are obtained: one query on the cubes behind the views, which the kernel merges by fact, or one query a view, merged by the service; and which time member aligns two facts |
 | 6 | Whether the baseline should admit a join from a dimension's dataset to a fact, which would let one view reach two facts and such a metric be one measure |
-| 7 | When a filter cannot be pushed down into a calculated measure, whether the technical metric is refused, as this document says, or the service applies it |
+| 7 | Whether a filter on a calculated input is pushed down into the measures the calculation uses, or stays refused as it is now |

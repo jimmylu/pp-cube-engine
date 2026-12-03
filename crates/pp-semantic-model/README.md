@@ -29,7 +29,7 @@ An issue has a `path` (the keys from the top of the document), a `rule` (a stabl
 | `syntax` | The text is not YAML or JSON, or writes a key twice |
 | `type`, `required`, `unknown_key` | A value of the wrong kind; a key missing; a key the kind does not have |
 | `value`, `format`, `empty`, `minimum`, `min_items` | A word outside its closed set; a name, day or length of time badly written; empty text; a number too small; a list too short |
-| `unique`, `reference` | A name used twice in the document; a name of the document that is not in it, such as a grain that is not a field |
+| `unique`, `reference` | A name used twice in the document; a name of the document that is not in it, such as a grain or the `expr` of a measure that is not a field |
 | `values` | A dimension that lists values and also names master data, or does neither |
 | `measure_expr`, `additivity`, `filter_values` | A count with an `expr` or another aggregation without; a distinct count called additive; an operator with values it does not take |
 | `root`, `takes_nothing` | A path of a view that does not start at its root, or takes nothing in |

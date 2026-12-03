@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use pp_cube_model::Operator;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::expr::{self, Expr};
 use crate::format;
@@ -170,8 +170,8 @@ pub struct Dataset {
 #[serde(deny_unknown_fields)]
 pub struct DatasetField {
     pub name: String,
-    /// The column or row-level expression; the column of the field's name
-    /// when absent.
+    /// A row-level expression over the columns of the table, each written
+    /// `{CUBE}.column`; the column of the field's name when absent.
     pub expr: Option<String>,
     #[serde(rename = "type")]
     pub data_type: DataType,
@@ -208,7 +208,7 @@ pub enum Additivity {
 pub struct Measure {
     pub name: String,
     pub agg: Aggregation,
-    /// What is aggregated; absent for a count of rows.
+    /// The field that is aggregated; absent for a count of rows.
     pub expr: Option<String>,
     pub additivity: Additivity,
     /// The filters the measure carries, as structure, so that they can be
@@ -521,14 +521,14 @@ impl TryFrom<String> for Duration {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DataGrain {
     Detail,
     Aggregated,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Freshness {
     Realtime,
@@ -536,14 +536,14 @@ pub enum Freshness {
     Daily,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Exactness {
     Exact,
     Approximate,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     Primary,

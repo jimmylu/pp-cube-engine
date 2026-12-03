@@ -167,7 +167,15 @@ fn check_dataset(dataset: &Dataset, report: &mut Report<'_>) {
                 "measure_expr",
                 "This aggregation needs an `expr`: what it aggregates",
             ),
-            (_, Some(_)) => {}
+            (_, Some(expr)) => {
+                if !fields.contains(expr.as_str()) {
+                    report.add(
+                        format!("{at}/expr"),
+                        "reference",
+                        format!("`{expr}` is not a field of this dataset"),
+                    );
+                }
+            }
         }
         let summable = match measure.agg {
             Aggregation::Sum | Aggregation::Count => true,

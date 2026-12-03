@@ -1,0 +1,10 @@
+---
+source: crates/pp-semantic-projection/tests/projection.rs
+expression: "sql(&model, \"tm_expense_share\", DialectId::Presto)"
+---
+SELECT "products".line_of_business "claims_overview__line_of_business", date_trunc('month', CAST(date_add('minute', timezone_minute(COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)) AT TIME ZONE 'UTC'), date_add('hour', timezone_hour(COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)) AT TIME ZONE 'UTC'), COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)))) AS TIMESTAMP)) "claims_overview__paid_at_month", (sum(CASE WHEN ("claim_payments".payment_type = 'EXPENSE') AND (("claims".cause_cd <> 'ACT''S' OR "claims".cause_cd IS NULL)) AND ("products".line_of_business IN ('MOTOR', 'PROPERTY')) THEN "claim_payments".paid_amount END) / NULLIF(sum("claim_payments".paid_amount), 0)) "claims_overview__tm_expense_share"  
+FROM  (SELECT * FROM dw.ins_claim_payment WHERE is_reversed = FALSE AND paid_at IS NOT NULL)  AS "claim_payments"
+LEFT JOIN  dw.ins_claim  AS "claims" ON "claim_payments".claim_id = "claims".claim_id
+LEFT JOIN  dw.ins_policy  AS "policies" ON "claims".policy_id = "policies".policy_id
+LEFT JOIN  dw.ins_product  AS "products" ON "policies".product_cd = "products".product_cd
+WHERE ("claim_payments".paid_at >= from_iso8601_timestamp(?) AND "claim_payments".paid_at <= from_iso8601_timestamp(?)) GROUP BY 1, 2 ORDER BY  2  ASC
