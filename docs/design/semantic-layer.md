@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.6, public edition |
+| Version | 0.7, public edition |
 | Date | 2026-12-03 |
 | Status | Scope decided by the owner on 2026-12-01; nothing in this document is implemented unless chapter 9 says so |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -273,7 +273,11 @@ What the projection as built does not do, and refuses instead of guessing:
 
 `notEquals` keeps rows where the field has no value, as the operator does in a query.
 
-These answers are compiled SQL read by a person and held as golden cases. That the SQL returns the right rows on an engine is not shown yet: executed cases for projected models are tier 3.
+These answers are held as golden cases, and a projected model is executed. A set of assets over the insurance tables of the execution fixtures is projected into the model every execution case is compiled against, and nine cases on its view run on Presto, Doris and Druid for every relevant pull request, with expected rows computed by hand: a copied measure, a filtered ratio, a derived metric, a shift of a year, a change on the year, a year to date, a metric built on a metric, a filter across datasets and a security filter, all read through a mandatory filter that excludes one row.
+
+Cube Core is given the same model. It loads the projected part as a model of its own, and on Presto its SQL and parameters equal the kernel's for every case. That is the constraint of 4.3, that projection gives a valid Cube model, shown and no longer only required.
+
+Two of the expected values are empty on purpose: a difference where one input has no rows, and a change on a year where there is no year before. A missing input gives no value; whether a metric may say that a missing input counts as zero is not decided.
 
 Two consequences of using views as Cube means them:
 
@@ -473,7 +477,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, three pieces exist. Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). Of the rules on several implementations in 4.5, the catalogue has those that need no logic compared: one primary, and different priorities where coverage overlaps. The effective definition is not built.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, three pieces exist. Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). Of the rules on several implementations in 4.5, the catalogue has those that need no logic compared: one primary, and different priorities where coverage overlaps. The effective definition is not built.
 
 ## 10 Decisions
 

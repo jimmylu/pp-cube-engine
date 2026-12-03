@@ -1,0 +1,9 @@
+id: m_paid_ytd
+version: 1
+implements: { metric: paid_year_to_date, version: 1 }
+view: paid_claims
+type: cumulative
+input: paid
+grain_to_date: year
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

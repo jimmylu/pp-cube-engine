@@ -87,3 +87,12 @@ x_premium_paid_ceded_by_region     compiled
 x_totals                           compiled
 v_claims_by_line_cause             compiled
 security_region_across_facts       compiled
+sl_paid_by_line                    compiled
+sl_indemnity_severity_by_line      compiled
+sl_net_of_expenses_by_line         compiled
+sl_paid_prior_year                 compiled
+sl_paid_change_by_line             compiled
+sl_paid_year_to_date_by_month      compiled
+sl_paid_per_claim_by_line          compiled
+sl_collision_paid_by_line          compiled
+security_on_projected_view         compiled

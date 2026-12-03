@@ -1,0 +1,11 @@
+id: policy_rows
+version: 1
+name: Policies
+data_source: warehouse
+table: dw.ins_policy
+grain: [policy_id]
+fields:
+  - { name: policy_id, type: number }
+  - { name: product_cd, type: string }
+joins:
+  - { to: product_rows, relationship: many_to_one, on: [{ field: product_cd, to_field: product_cd }] }

@@ -47,6 +47,12 @@ What is built on a refused metric is not reported a second time.
 
 For each business metric: its technical metrics, larger priority first, and for each of them the member to ask the kernel for, the time member, whether a query needs a period, the member that stands for each dimension, the data source, the profile and the coverage.
 
-## What is shown and what is not
+## The model as text
 
-The tests compile every example metric for Presto, Doris and Druid, and hold the Presto SQL, the projected model and the binding file as golden files. The SQL has been read, not executed: that it returns the right rows on an engine is not shown here.
+`to_yaml(&projection.model)` gives the model as YAML without keys that say nothing; the kernel loads it back to the same model, and Cube reads it as its own.
+
+## What is shown
+
+The tests here compile every example metric for Presto, Doris and Druid, and hold the Presto SQL, the projected model and the binding file as golden files.
+
+Execution is shown by the conformance crate: assets over its insurance fixture are projected into the model its cases are compiled against, and nine cases on the projected view run on the three engines with expected rows computed by hand. Cube Core is given the same model, and on Presto its SQL equals the kernel's.

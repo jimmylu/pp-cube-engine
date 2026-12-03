@@ -5,9 +5,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use pp_cube_compile::{compile, CompileContext, CompileError, Compiled, DialectId};
-use pp_cube_model::{load_query, validate_model, Model};
+use pp_cube_model::{load_query, load_yaml, validate_model, Model};
 use pp_semantic_model::{load_value, AssetKind, Catalogue, Finding};
-use pp_semantic_projection::{project, Projection};
+use pp_semantic_projection::{project, to_yaml, Projection};
 use serde_json::{json, Value};
 
 const DIALECTS: [DialectId; 3] = [DialectId::Presto, DialectId::Doris, DialectId::Druid];
@@ -134,7 +134,30 @@ fn the_examples_project_to_a_cube_model_the_kernel_accepts() {
     assert_eq!(model.views.len(), 1);
     assert_eq!(model.views[0].name, "claims_overview");
 
-    insta::assert_snapshot!("projected_model", serde_norway::to_string(model).unwrap());
+    insta::assert_snapshot!("projected_model", to_yaml(model));
+}
+
+// scenario: P1-PROJ-011
+#[test]
+fn the_model_as_text_has_no_empty_key_and_loads_back_the_same() {
+    let model = projected(&[]).model;
+    let text = to_yaml(&model);
+    assert!(!text.contains("null") && !text.contains("[]"), "{text}");
+    assert_eq!(load_yaml(&text).unwrap(), model);
+    // Keys are in the order a person writes them, not sorted.
+    let cube = text
+        .lines()
+        .skip_while(|line| *line != "- name: claim_payments")
+        .take(4);
+    assert_eq!(
+        cube.collect::<Vec<_>>(),
+        [
+            "- name: claim_payments",
+            "  sql: SELECT * FROM dw.ins_claim_payment WHERE is_reversed = FALSE AND paid_at IS NOT NULL",
+            "  data_source: warehouse",
+            "  description: One row a payment made on a claim.",
+        ]
+    );
 }
 
 // scenario: P1-PROJ-002
@@ -613,10 +636,7 @@ fn the_same_assets_give_the_same_projection() {
     reversed.reverse();
     let second = project(&catalogue_of(&reversed)).unwrap();
     assert_eq!(first, second);
-    assert_eq!(
-        serde_norway::to_string(&first.model).unwrap(),
-        serde_norway::to_string(&second.model).unwrap()
-    );
+    assert_eq!(to_yaml(&first.model), to_yaml(&second.model));
     assert_eq!(
         serde_json::to_string(&first.bindings).unwrap(),
         serde_json::to_string(&second.bindings).unwrap()

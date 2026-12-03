@@ -714,5 +714,6 @@ pub fn declared() -> Vec<Declared> {
     cases.extend(detail());
     cases.extend(views());
     cases.extend(crate::insurance::cases());
+    cases.extend(crate::semantic::cases());
     cases
 }

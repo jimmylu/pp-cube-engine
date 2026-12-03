@@ -19,6 +19,8 @@ pub fn model(shared: &str) -> String {
     let mut text = shared.replace("dw.", "druid.");
     for column in ["sold_at", "issued_at", "earned_month", "loss_at", "paid_at"] {
         text = text.replace(&format!("{{CUBE}}.{column}\""), "{CUBE}.__time\"");
+        // A projected model is written with single quotes.
+        text = text.replace(&format!("{{CUBE}}.{column}'"), "{CUBE}.__time'");
     }
     text
 }
@@ -83,7 +85,8 @@ pub fn cube_core(case: &str) -> Option<&'static str> {
         "granularity_with_offset"
         | "uw_by_underwriting_year"
         | "prior_day"
-        | "change_from_prior_day" => Some("differs"),
+        | "change_from_prior_day"
+        | "sl_paid_prior_year" => Some("differs"),
         // Several SELECT statements over shared dimensions. Totals are not here: without
         // a dimension Cube joins them `ON 1 = 1`, as the kernel does.
         "multi_fact_by_dimension"
@@ -97,7 +100,8 @@ pub fn cube_core(case: &str) -> Option<&'static str> {
         | "cl_paid_and_outstanding_by_line"
         | "x_premium_paid_by_line"
         | "x_premium_paid_ceded_by_region"
-        | "security_region_across_facts" => Some("differs"),
+        | "security_region_across_facts"
+        | "sl_paid_change_by_line" => Some("differs"),
         // A rolling window: Cube writes its time series in a form Druid cannot
         // parse, and joins it on a range of time. A window over a range with
         // no granularity has no series, and equals Cube Core.
@@ -108,7 +112,8 @@ pub fn cube_core(case: &str) -> Option<&'static str> {
         | "running_total_by_month"
         | "security_rolling"
         | "uw_premium_ytd_by_month"
-        | "ep_rolling_12m_by_month" => Some("differs"),
+        | "ep_rolling_12m_by_month"
+        | "sl_paid_year_to_date_by_month" => Some("differs"),
         _ => None,
     }
 }

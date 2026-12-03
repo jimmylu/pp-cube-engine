@@ -1,0 +1,19 @@
+id: payment_rows
+version: 1
+name: Claim payments
+data_source: warehouse
+table: dw.ins_claim_payment
+grain: [payment_id]
+fields:
+  - { name: payment_id, type: number }
+  - { name: claim_id, type: number }
+  - { name: payment_type, type: string, dimension: payment_kind }
+  - { name: paid_at, type: time, dimension: payment_date }
+  - { name: paid_amount, type: number }
+measures:
+  - { name: paid, agg: sum, expr: paid_amount, additivity: additive }
+joins:
+  - { to: claim_rows, relationship: many_to_one, on: [{ field: claim_id, to_field: claim_id }] }
+# Payments under a hundred are not reported: one row of the fixture, of 50.
+mandatory_filters:
+  - { field: paid_amount, operator: gte, values: ["100"] }
