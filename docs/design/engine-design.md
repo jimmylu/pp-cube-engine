@@ -2,36 +2,42 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.5, public edition |
-| Date | 2026-12-01 (0.4: 2026-11-19) |
+| Version | 0.6, public edition |
+| Date | 2026-12-03 (0.5: 2026-12-01; 0.4: 2026-11-19) |
 | Scope | The compile kernel inside the metric semantic layer: its contract, and the Rust implementation that compiles a query into physical SQL |
 | Contract basis | The Cube (cube.dev) data model and query format |
 | Reused open source | Cube's Rust planner `cubesqlplanner`, pinned to commit `486f0d26` (Cube release 1.8.28), Apache-2.0 |
 | Engines | Presto 0.296, Apache Doris 2.1.8, Apache Druid 26.0. Apache Spark is not in scope |
 
-This is the public edition of the design. It covers the kernel's contract, the kernel and baseline acceptance. The layer the kernel now sits in, which defines, releases and serves metrics, is described in [Semantic layer design](semantic-layer.md). Implemented behaviour is recorded in `openspec/specs/`.
+This is the public edition of the design. It covers the kernel's contract, the kernel and baseline acceptance. The layer the kernel is to sit in, which defines, releases and serves metrics, is described in [Semantic layer design](semantic-layer.md). Implemented behaviour is recorded in `openspec/specs/`.
+
+**What "the kernel" is in the code.** Four crates make the pure function: `pp-cube-model` (contract types, loading, validation), `pp-cube-dialect`, `pp-cube-adapter` and `pp-cube-compile` (the facade). `pp-cube-service` hosts it behind gRPC and adds metadata by identifier, model versions and the model store. Where this document says the kernel validates or answers metadata, it means those crates together; [Engine kernel design](engine-kernel.md), 5.1 and 5.3, draws the line.
+
+## What changed in 0.6
+
+0.5 wrote the semantic layer's metric service and execution component as the kernel's caller, in the present tense. They are designed and not built. This edition says "is to" where 0.5 said "is", and names who calls the kernel today: the Java and Python clients, the back ends of the example, and the integration kit. Of the semantic layer, two libraries exist, the meta-model and projection; the kernel's own content is unchanged.
 
 ## What changed in 0.5
 
-Two things changed. The project's scope widened on 2026-12-01 from a compile kernel to the whole metric semantic layer, which changes what calls the kernel but not the kernel. And 0.4 was written before the kernel existed: what it called unverified or planned has since been built and measured.
+Two things changed. The project's scope widened on 2026-12-01 from a compile kernel to the whole metric semantic layer, which changes what is to call the kernel but not the kernel. And 0.4 was written before the kernel existed: what it called unverified or planned has since been built and measured.
 
 | Change | Where |
 | --- | --- |
-| The caller of the kernel is the semantic layer's metric service, in the same project | Chapters 0, 1, 4; kernel design 5.1, 7 |
+| The caller of the kernel is to be the semantic layer's metric service, in the same project | Chapters 0, 1, 4; kernel design 5.1, 7 |
 | Concepts Cube does not have are carried by the layer above, not by the kernel contract | 3.7; kernel design 6.10 |
-| The model bundle is projected from released semantic assets and must be a valid Cube model | Chapter 4 |
+| The model bundle is to be projected from released semantic assets and must be a valid Cube model | Chapter 4 |
 | Both baseline levels are delivered on three engines | Chapters 0, 2, 3.4, 3.6, 3.7; kernel design 6.2, 6.3, 8 |
 | What the dependency on upstream Cube covers, and what to check when the pin moves | Kernel design 6.9, 6.10 |
 
 ## 0 Conclusions first
 
-1. **The kernel is what it was; what surrounds it changed.** It is still a pure function from model, query and compile context to SQL and parameters. Its caller is now the metric service of the semantic layer in the same project.
-2. **The kernel's contract is Cube's model format and query format.** The baseline narrows them and does not extend them. A concept Cube does not have, such as a business metric or a dimension shared across datasets, lives in the layer above and is projected to a valid Cube model at release.
+1. **The kernel is what it was; what surrounds it changed.** It is still a pure function from model, query and compile context to SQL and parameters. Its caller is to be the metric service of the semantic layer in the same project; until that is built, it is called through its clients, and a caller does what the semantic layer will do.
+2. **The kernel's contract is Cube's model format and query format.** The baseline narrows them and does not extend them. A concept Cube does not have, such as a business metric or a dimension shared across datasets, lives in the layer above and is projected to a valid Cube model. Projection exists and is executed: Cube Core loads a projected model as its own.
 3. **The Rust kernel is "the upstream planner as it is, plus our own adapter layer".** This route is built: both baseline levels are delivered on three engines, `vendor/` is read-only and no upstream line is changed.
 4. **The adapter is this project's own.** 0.4 planned to copy upstream's test fixtures and rework them. That was not done; the fixtures served as a reference for how the interfaces are used, and the repository holds no file copied from upstream.
 5. **Both baseline levels are delivered.** Of ninety-four shared execution cases, Presto 0.296 and Doris 2.1.8 execute all; Druid 26.0 executes ninety-one and refuses the other three, ungrouped queries, by name.
 6. **Agreement with Cube Core is "equal, or better with evidence".** On Presto the SQL of all ninety-four cases equals Cube Core 1.8.28 but for its default row limit. On Druid sixty-one are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-seven. Those twenty-seven are the kernel's own, and every run checks the claim against Cube Core and Druid.
-7. **The kernel compiles and does not execute.** Execution is now in this project, but in the semantic layer's execution component, not in the kernel.
+7. **The kernel compiles and does not execute.** Execution is designed to be in this project, in the semantic layer's execution component, never in the kernel. It is not built: today a caller executes the SQL, as the example and the integration kit do.
 
 ## 1 Order and scope
 
@@ -62,7 +68,7 @@ What the baseline contract cannot express is carried by the semantic layer above
 | Idea | Decision |
 | --- | --- |
 | Our own semantic IR, relational IR and dialect writers | Not done; the upstream planner does this |
-| The kernel executing queries, holding credentials, handling results | Not done. Execution is in this project since 0.5, in the semantic layer's execution component; the kernel still does no IO and holds no credential |
+| The kernel executing queries, holding credentials, handling results | Not done. Execution belongs to the semantic layer's execution component, which is designed and not built; the kernel does no IO and holds no credential |
 | An independent validator of generated SQL; a record of where each condition came from | The record belongs to the execution basis in the semantic layer; the kernel does not distinguish conditions |
 | Refusing SQL text at run time; fully typed expressions | Deferred. As in Cube, a member expression is SQL text in the dialect of its data source |
 | Half-open time ranges; fixed-point post-processing | Not done. Time ranges follow Cube's semantics (3.6) |
@@ -76,7 +82,7 @@ These historical measurements are carried over from the source design, on macOS 
 | The planner's own tests do not need Node | `cubesqlplanner` compiled alone and its unit tests run: 2006 passed, 0 failed, 11 ignored |
 | An external crate can drive the planner through public interfaces only | A new standalone binary crate, with the upstream fixture sources included by path and one extra dependency (`petgraph`), compiled and generated SQL |
 | The resulting binary does not depend on Node | It links only system libraries, has no unresolved N-API symbols, and runs with an empty environment |
-| B0 queries produce flat SQL | Six queries against a demonstration model; see appendix A |
+| B0 queries produce flat SQL | Six queries against a demonstration model; three are shown in appendix A of the [kernel design](engine-kernel.md) |
 | The SQL for filtered measures, ratios, many-to-one joins and filters has the expected shape | Same runs: a filtered measure is `sum(CASE WHEN … END)`; a ratio divides after aggregating; a join is a `LEFT JOIN`; top-level filters are joined by `AND`, and an "or" group is one conjunct as a whole |
 | Output is stable for the same input | The six queries gave byte-identical output across four separate process runs |
 | The planner is not thread-safe | `Rc` appears 2102 times in its source, `Arc` 0 times |
@@ -91,7 +97,7 @@ The findings above are from before the kernel was built and are kept as the basi
 | --- | --- |
 | The dialect templates work on three engines | Ninety-four shared execution cases are compiled live and executed on disposable Presto 0.296, Doris 2.1.8 and Druid 26.0.0, and compared row by row with expected results |
 | Output agrees with Cube Core | The same model and query go to Cube Core 1.8.28, the release of the pinned commit. On Presto, SQL and parameters are equal for all ninety-four cases but for the `LIMIT 10000` Cube's API layer adds |
-| On Druid the kernel can do more than Cube Core | Cube Core refuses three cases and writes SQL Druid rejects for twenty-seven. A case states the relation, and the check verifies it every run (kernel design 6.3, 6.10) |
+| On Druid the kernel can do more than Cube Core | Cube Core refuses three cases and writes SQL Druid rejects for twenty-seven. A case states the relation, and the check verifies it every run (kernel design 6.3) |
 | It builds on Linux and aarch64 | The whole test suite, goldens included, runs on aarch64; the image is built for amd64 and arm64 |
 | Output is deterministic | Every golden case is compiled by several processes and compared |
 | A domain scenario works | A property-insurance model of nine cubes and two views: of thirty-three business questions twenty-six compile, fifteen of them executed on the engines |
@@ -167,7 +173,7 @@ Two of Cube's rules about joins are kept as they are: every join produces a `LEF
 
 Filter operators: `equals`, `notEquals`, `contains`, `notContains`, `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `gt`, `gte`, `lt`, `lte`, `set`, `notSet`, `inDateRange`, `notInDateRange`, `beforeDate`, `beforeOrOnDate`, `afterDate`, `afterOrOnDate`.
 
-The baseline does not accept relative dates such as "last month". The metric service resolves a relative period to absolute dates before it calls the kernel.
+The baseline does not accept relative dates such as "last month". A relative period is resolved to absolute dates before the kernel is called: by the metric service as designed, by the caller today.
 
 ### 3.4 Compile result contract
 
@@ -191,7 +197,7 @@ These constraints only narrow what Cube allows. A baseline model is still a vali
 | Prefer `sql_table` | The generated SQL references the table directly, with no extra subquery |
 | `sql` allows only `SELECT columns FROM one_table WHERE row_condition`: no aggregation, `DISTINCT`, window functions or joins | The Cube documentation requires a cube's query to return a plain table without aggregation; a join is declared as a join |
 | A filter every query on a dataset must carry is written in the `WHERE` of the cube's `sql` | Cube supports this natively, no extra mechanism is needed, and a query cannot get around it; the cost is one more subquery level |
-| Joins are only `many_to_one` or `one_to_one`, and both ends have a primary key | Adding a dimension does not change totals (appendix A, Q2) |
+| Joins are only `many_to_one` or `one_to_one`, and both ends have a primary key | Adding a dimension does not change totals (kernel design, appendix A, Q2) |
 | Aggregation appears only in measures | Same reason |
 | A member expression references only columns of its own cube and declared members | Makes validation possible |
 | No fields beyond those in 3.2 | A feature outside the baseline is rejected at validation, not silently ignored |
@@ -202,7 +208,7 @@ The baseline follows Cube's behaviour on these points:
 
 - **A time range is a closed interval.** `dateRange: ["2026-10-01", "2026-10-31"]` produces `>= start AND <= end`, with the end extended to `23:59:59.999`.
 - **A member expression is dialect SQL.** The expression text goes into the generated SQL as it is, so it is written in the dialect of its data source. When the same logical data has one physical source on each of two engines, the baseline models it as two cubes.
-- **Row-level access arrives as filters.** The metric service turns row-level scope into filters on dimensions and passes them as the security filters of the compile context; the kernel places them at the top level. Top-level filters are joined by "and"; an "or" group has been observed not to wrap other top-level entries (appendix A, Q6).
+- **Row-level access arrives as filters.** The caller (the metric service, as designed) turns row-level scope into filters on dimensions and passes them as the security filters of the compile context; the kernel places them at the top level. Top-level filters are joined by "and"; an "or" group has been observed not to wrap other top-level entries (kernel design, appendix A, Q6).
 - **No record of where a condition came from.** The generated SQL does not distinguish a condition that came from access rules from one the user asked for; the execution basis in the semantic layer records what was passed in.
 - **Default ordering is the planner's.** A query that needs a definite order states `order`.
 
@@ -227,23 +233,23 @@ Where the kernel differs from Cube on purpose, as the guide lists for callers:
 | **B1** | Declared granularities | Delivered; an offset in weeks or quarters refused | Delivered | Delivered; same refusal |
 | Not done | Calendar cubes; `compareDateRange`; relative dates; granularities finer than a day | — | — | — |
 | Outside the baseline | Pre-aggregations, access policies and masking, `case`, geo types, subquery dimensions, hierarchies | Cube supports them; not used | | |
-| Carried above | Business metrics, shared dimensions, time roles, snapshot measures, dialect-independent expressions, structured mandatory filters | Cube has none; the semantic layer carries them and projects to a valid Cube model | | |
+| Carried above | Business metrics, shared dimensions, the time member of a metric, additivity, structured filters on measures, mandatory filters, several implementations of one metric | Cube has none; the semantic layer carries them and projects to a valid Cube model | | |
 
 - 0.4 listed multi-stage calculations outside the baseline. A shifted measure is written `multi_stage: true` with `time_shift`, which is how the planner implements a time shift, and is inside the baseline; other multi-stage uses are not.
-- `compareDateRange` and relative dates are handled by Cube's Node layer and the planner offers neither. When needed, the metric service splits the request into several compilations, or resolves dates first.
+- `compareDateRange` and relative dates are handled by Cube's Node layer and the planner offers neither. When needed, whoever calls splits the request into several compilations, or resolves dates first; that is the metric service's work as designed.
 
 ## 4 Carriers of the contract
 
 | Carrier | Format | Produced by | Consumed by |
 | --- | --- | --- | --- |
-| Model bundle (the Cube model in a release snapshot) | Cube model files, one cube or view a file, with a manifest and a digest | The release plane of the semantic layer, by **projection** from approved assets | The kernel |
-| Query | Cube query JSON | The metric service, from a structured query | The kernel |
-| Compile context | Dialect, time zone, row-level security filters, request id | The metric service | The kernel |
-| Compile result | 3.4 | The kernel | The metric service, which hands it to the execution component |
+| Model bundle (the Cube model in a release snapshot) | Cube model files, one cube or view a file, with a manifest and a digest | As designed, the release plane of the semantic layer, by **projection** from approved assets. Today, written by hand; projection exists as a library and nothing writes its result to a store | The kernel |
+| Query | Cube query JSON | As designed, the metric service, from a structured query. Today, the caller | The kernel |
+| Compile context | Dialect, time zone, row-level security filters, request id | As designed, the metric service. Today, the caller | The kernel |
+| Compile result | 3.4 | The kernel | As designed, the metric service, which hands it to the execution component. Today, the caller, which executes the SQL |
 
-In 0.4 the other party in every row was an external caller. It is now a component of the same project; the carriers are unchanged.
+In 0.4 the other party in every row was an external caller. It is to be a component of the same project; until it is built, it still is a caller outside the workspace: a client library, with the example's back ends and the integration kit as its users. The carriers are unchanged.
 
-- A model bundle is immutable and replaced as a whole by version. It is stored in an object-storage repository or a directory, laid out by business line, with the manifest written last; service replicas read it and follow it. This is implemented.
+- A model bundle is immutable and replaced as a whole by version. It is stored in an object-storage repository or a directory, laid out by business line, with the manifest written last; service replicas read it and follow it. This is implemented. A model also reaches the service from a file named at start, and through `PublishModel` where that is switched on.
 - **Projection must produce a valid Cube model.** This is a hard constraint. Only then can the same model go to Cube Core for comparison at any time, and only then can a difference after an upstream upgrade be attributed to one side. If a concept of the layer above cannot be projected to a valid Cube model, the projection rule changes, not the kernel contract.
 
 The kernel structure, crate design, acceptance criteria and measured SQL continue in [the kernel design](engine-kernel.md).

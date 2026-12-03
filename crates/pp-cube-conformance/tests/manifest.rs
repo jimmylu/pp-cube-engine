@@ -416,3 +416,70 @@ fn the_design_states_the_figures_the_manifests_give() {
         .collect();
     assert!(phases.windows(2).all(|pair| pair[0] < pair[1]));
 }
+
+/// The design is held to the workspace it describes: a crate added without a
+/// line in the kernel design's tree, or a section added to a document and
+/// not to its translation, fails here.
+#[test]
+fn the_design_names_every_crate_and_each_document_has_its_translation() {
+    let root = format!("{}/../..", env!("CARGO_MANIFEST_DIR"));
+    let read = |path: &str| {
+        std::fs::read_to_string(format!("{root}/{path}")).unwrap_or_else(|_| panic!("{path}"))
+    };
+    let kernel = read("docs/design/engine-kernel.md");
+    let tree = kernel
+        .split("```text")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .expect("the workspace tree of 5.3");
+    let mut crates: Vec<String> = std::fs::read_dir(format!("{root}/crates"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    crates.sort();
+    assert!(crates.len() >= 8, "{crates:?}");
+    for name in &crates {
+        assert!(
+            tree.contains(&format!("── {name} ")),
+            "`{name}` is not in the tree of 5.3"
+        );
+        // And in the table of dependencies under it.
+        assert!(
+            kernel.contains(&format!("| `{name}`")) || kernel.contains(&format!("`{name}` |")),
+            "{name}"
+        );
+    }
+    let listed = tree.lines().filter(|line| line.contains("── pp-")).count();
+    assert_eq!(
+        listed,
+        crates.len(),
+        "the tree lists a crate that is not there"
+    );
+
+    let headings = |text: &str| text.lines().filter(|line| line.starts_with('#')).count();
+    for name in ["engine-design", "engine-kernel", "semantic-layer"] {
+        let original = read(&format!("docs/design/{name}.md"));
+        let translation = read(&format!("docs/design/cn/{name}_cn.md"));
+        assert_eq!(headings(&translation), headings(&original), "{name}");
+        assert!(
+            translation.contains(&format!("(../{name}.md)")),
+            "{name}_cn.md says which document it translates"
+        );
+        // The same version in both.
+        let version = |text: &str| {
+            text.lines()
+                .find_map(|line| {
+                    let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+                    (cells.len() > 2 && (cells[1] == "Version" || cells[1] == "版本")).then(|| {
+                        cells[2]
+                            .chars()
+                            .take_while(|c| c.is_ascii_digit() || *c == '.')
+                            .collect::<String>()
+                    })
+                })
+                .unwrap_or_default()
+        };
+        assert!(!version(&original).is_empty(), "{name} states its version");
+        assert_eq!(version(&translation), version(&original), "{name}");
+    }
+}
