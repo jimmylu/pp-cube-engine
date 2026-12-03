@@ -1,0 +1,9 @@
+id: products
+version: 1
+name: Products
+data_source: warehouse
+table: dw.ins_product
+grain: [product_cd]
+fields:
+  - { name: product_cd, type: string }
+  - { name: line_of_business, type: string, dimension: line_of_business }

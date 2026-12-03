@@ -1,0 +1,5 @@
+id: indemnity_severity_prior_year
+version: 1
+name: Indemnity severity, prior year
+definition: Indemnity severity of the same period a year earlier.
+owner: claims-analytics

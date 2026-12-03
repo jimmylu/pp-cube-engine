@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.4, public edition |
+| Version | 0.5, public edition |
 | Date | 2026-12-02 |
 | Status | Scope decided by the owner on 2026-12-01; nothing in this document is implemented unless chapter 9 says so |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -423,7 +423,7 @@ One Rust workspace. Existing crates are kept as they are; new crates depend on e
 | Plane | Components | State |
 | --- | --- | --- |
 | Entry | Service API (authoring, release, serving); authoring tools over MCP; client libraries; in-browser validation | Client libraries exist; the rest is new |
-| Authoring | Meta-model and schema generation; three-tier validator; change units, difference, impact; metadata and profile reading | The meta-model, its JSON Schema and tier 1 exist as `pp-semantic-model`; the rest is new |
+| Authoring | Meta-model and schema generation; three-tier validator; change units, difference, impact; metadata and profile reading | The meta-model, its JSON Schema and tiers 1 and 2 exist as `pp-semantic-model`; the rest is new |
 | Release | Admission and evaluation; snapshot; projection to the Cube model and to the context service | New; the snapshot store exists as the model store |
 | Serving | Query check and planning; permission enforcement; engine adapters; execution basis | New |
 | Compile kernel | `pp-cube-compile`, `pp-cube-adapter`, `pp-cube-dialect`, `pp-cube-model` | Exists |
@@ -461,7 +461,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, the meta-model exists: the five kinds of asset, the check of one document (tier 1) and the JSON Schema, in `crates/pp-semantic-model`.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, two pieces exist in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). Of the rules on several implementations in 4.5, the catalogue has those that need no logic compared: one primary, and different priorities where coverage overlaps. The effective definition is not built.
 
 ## 10 Decisions
 

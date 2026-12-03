@@ -578,8 +578,9 @@ fn a_view_starts_at_one_root_and_names_each_member_once() {
     assert_issue(&issues, "/paths/1/path", "root");
     assert_issue(&issues, "/paths/1/measures/0", "unique");
     assert_issue(&issues, "/paths/1/fields/0", "unique");
-    assert_issue(&issues, "/paths/2/path", "unique");
-    assert_issue(&issues, "/paths/2", "empty");
+    // The path added is the last one.
+    assert_issue(&issues, "/paths/4/path", "unique");
+    assert_issue(&issues, "/paths/4", "takes_nothing");
     assert_eq!(issues.len(), 5, "{issues:#?}");
 
     let Asset::View(view) = load_value(
@@ -596,7 +597,7 @@ fn a_view_starts_at_one_root_and_names_each_member_once() {
     assert_eq!(view.paths[1].fields[0].dimension, None);
     assert_eq!(
         view.paths[1].fields[1].dimension.as_deref(),
-        Some("accounting_date")
+        Some("report_date")
     );
 }
 

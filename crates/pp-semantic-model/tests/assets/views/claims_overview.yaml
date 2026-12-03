@@ -11,5 +11,9 @@ paths:
     measures: [claim_count]
     fields:
       - cause_cd
-      - { name: reported_at, dimension: accounting_date }
+      - { name: reported_at, dimension: report_date }
+  - path: claim_payments.claims.policies
+    fields: [region_cd]
+  - path: claim_payments.claims.policies.products
+    fields: [line_of_business]
 owner: claims-data

@@ -1,0 +1,5 @@
+id: paid_per_claim
+version: 1
+name: Paid per claim
+definition: Everything paid in the period divided by the claims that had a payment.
+owner: claims-analytics

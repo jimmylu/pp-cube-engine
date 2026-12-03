@@ -18,7 +18,8 @@ Compile, ValidateModel and GetMeta
 versions from shared storage and runs as replicas. It has not yet been tested
 in a real environment.
 Of the semantic layer above the kernel, the meta-model exists: five kinds of
-asset, the check of one document and its JSON Schema
+asset, the check of one document, its JSON Schema, and the check of assets
+taken together
 ([crates/pp-semantic-model](crates/pp-semantic-model/README.md)). Nothing yet
 stores, releases or serves them.
 Implemented behaviour is recorded in [openspec/specs](openspec/specs).

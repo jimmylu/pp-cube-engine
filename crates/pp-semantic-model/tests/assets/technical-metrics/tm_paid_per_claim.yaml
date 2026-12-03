@@ -1,0 +1,12 @@
+id: tm_paid_per_claim
+version: 1
+implements: { metric: paid_per_claim, version: 1 }
+description: Built on another technical metric, so that paid is stated once.
+view: claims_overview
+type: derived
+expr: paid / claims
+inputs:
+  - { name: tm_paid_total, alias: paid }
+  - { name: claim_count, alias: claims }
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

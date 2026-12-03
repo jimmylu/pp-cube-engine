@@ -6,11 +6,12 @@
 //! statement: the check a document must pass, and the JSON Schema given to
 //! forms and to models. They cannot disagree.
 //!
-//! This is the first tier of validation: what one document can show by
-//! itself. Whether a name in it resolves to another asset is the second tier
-//! and is not here.
+//! Loading a document is the first tier of validation: what one document can
+//! show by itself. A `Catalogue` of loaded assets is the second: whether the
+//! names in them resolve, and the rules that hold between assets.
 
 mod asset;
+mod catalogue;
 mod expr;
 mod format;
 mod kinds;
@@ -25,5 +26,6 @@ pub use asset::{
     Limits, Measure, MemberFilter, Profile, Relationship, Role, TechnicalMetric, TimeUnit,
     ViewField, ViewPath, Window,
 };
+pub use catalogue::{Catalogue, Finding, ViewMeasure, ViewMember, ViewMembers};
 pub use expr::{parse as parse_expr, Expr, ExprError, Operation};
 pub use load::{json_schema, load, load_value, Issue};

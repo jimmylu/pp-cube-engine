@@ -1,0 +1,5 @@
+id: paid_growth_annual
+version: 1
+name: Paid, growth on the year before
+definition: Paid in the period against paid in the same period a year earlier, as a percentage.
+owner: claims-analytics
