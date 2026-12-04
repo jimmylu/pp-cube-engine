@@ -199,6 +199,8 @@ fn logic_stated_on_the_input_or_carried_by_the_measure_is_the_same_sql() {
     other.2["id"] = json!("tm_other");
     other.2["numerator"] = json!("indemnity_paid");
     other.2["profile"]["role"] = json!("alternative");
+    // A second implementation needs a reason in its profile.
+    other.2["profile"]["freshness"] = json!("intraday");
     other.2["priority"] = json!(1);
     documents.push(other);
     let model = Arc::new(project(&catalogue_of(&documents)).unwrap().model);
@@ -457,6 +459,32 @@ fn the_binding_file_says_where_each_implementation_is_found() {
         "it stands for none"
     );
 
+    // What each computes, and in what the second differs from the primary.
+    let severity = &bindings.metrics["indemnity_severity"].implementations;
+    assert_eq!(severity.len(), 2);
+    assert_eq!(
+        severity[0].definition,
+        "sum(claim_payments.paid_amount)[payment_type equals INDEMNITY] / count(claims) by accounting_date"
+    );
+    assert!(severity[0].differences.is_empty() && severity[0].deviation.is_none());
+    assert_eq!(
+        severity[1].technical_metric,
+        "tm_indemnity_severity_known_cause"
+    );
+    assert_eq!(
+        severity[1].differences,
+        ["filter: `claims.cause_cd set on count(claims)` where the primary has `none`"]
+    );
+    assert_eq!(
+        severity[1].deviation.as_deref(),
+        Some("Counts only the claims that have a recorded cause.")
+    );
+    assert!(bindings
+        .metrics
+        .values()
+        .flat_map(|binding| &binding.implementations)
+        .all(|implementation| implementation.definition.contains(" by ")));
+
     // What is shifted or accumulated needs a period to be asked with.
     let over_time: Vec<_> = bindings
         .metrics
@@ -524,7 +552,7 @@ fn what_cannot_be_projected_is_refused_with_its_place() {
         (TECHNICAL, "tm_expenses_prior_year", &|d| {
             d["input"]["filter"][0]["values"] = json!(["EXP\\ENSE"]);
         }),
-        (TECHNICAL, "tm_paid_total_fast", &|d| {
+        (TECHNICAL, "tm_paid_year_to_date", &|d| {
             d["input"] = json!({
                 "name": "paid_total",
                 "filter": [{ "member": "paid_at", "operator": "equals", "values": ["2026-01-01"] }],
@@ -567,7 +595,7 @@ fn what_cannot_be_projected_is_refused_with_its_place() {
     );
     assert_refused(
         &findings,
-        "tm_paid_total_fast",
+        "tm_paid_year_to_date",
         "/input/filter/0",
         "not_projectable",
     );

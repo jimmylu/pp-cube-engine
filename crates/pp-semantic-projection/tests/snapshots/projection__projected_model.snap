@@ -1,6 +1,6 @@
 ---
 source: crates/pp-semantic-projection/tests/projection.rs
-expression: text
+expression: to_yaml(model)
 ---
 cubes:
 - name: claim_payments
@@ -111,6 +111,15 @@ cubes:
     meta:
       business_metric: indemnity_severity
       technical_metric: tm_indemnity_severity
+      version: 2
+  - name: tm_indemnity_severity_known_cause
+    type: number
+    sql: '{indemnity_paid} / NULLIF({claims.tm_indemnity_severity_known_cause__denominator_filtered}, 0)'
+    title: Indemnity severity, claims with a recorded cause
+    description: The measure carries the filter on the payment type; the claims are narrowed here.
+    meta:
+      business_metric: indemnity_severity
+      technical_metric: tm_indemnity_severity_known_cause
       version: 2
   - name: tm_indemnity_severity_prior_year__indemnity_filtered
     type: sum
@@ -247,6 +256,10 @@ cubes:
   measures:
   - name: claim_count
     type: count
+  - name: tm_indemnity_severity_known_cause__denominator_filtered
+    type: count
+    filters:
+    - sql: '{CUBE}.cause_cd IS NOT NULL'
   - name: tm_indemnity_severity_prior_year__claims_filtered
     type: count
     filters:
@@ -299,6 +312,7 @@ views:
     - tm_expense_share
     - tm_expenses_prior_year
     - tm_indemnity_severity
+    - tm_indemnity_severity_known_cause
     - tm_indemnity_severity_prior_year
     - tm_paid_growth_annual
     - tm_paid_total

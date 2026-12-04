@@ -34,6 +34,7 @@ An issue has a `path` (the keys from the top of the document), a `rule` (a stabl
 | `measure_expr`, `additivity`, `filter_values` | A count with an `expr` or another aggregation without; a distinct count called additive; an operator with values it does not take |
 | `root`, `takes_nothing` | A path of a view that does not start at its root, or takes nothing in |
 | `expr`, `alias`, `unused` | An expression that is not arithmetic on names; a name in it that is no input; an input it does not use |
+| `deviation` | A `deviation` on the primary implementation, which is what the others deviate from |
 | `window`, `tolerance`, `coverage` | A cumulative metric without, or with two, windows; a tolerance on an exact implementation or none on an approximate one; a period that ends before it starts |
 
 The JSON Schema states the first three rows and nothing more: it allows exactly the structure loading allows, and a test compares the two on every example changed in every place. The rules below those rows relate one key to another and are the loader's alone.
@@ -67,11 +68,31 @@ A finding names its asset and carries an issue as above.
 | `not_time`, `not_additive` | A time member that is not a time field; a cumulative metric over what cannot be summed over time |
 | `scope` | Coverage that names a dimension the view has no field for, or a value the dimension does not list |
 | `primary`, `priority` | A second primary implementation; two implementations that can hold the same data with one priority |
+| `no_primary`, `duplicate` | Several implementations and none primary; an alternative that computes what the primary computes, on the same data, with the same profile and coverage |
+| `undeclared_difference`, `no_difference` | An alternative that does not compute what the primary computes and does not say so in `deviation`, with the differences; a `deviation` where none is computed |
 | `same_name` | Two business metrics called the same |
+
+## What a technical metric computes
+
+`catalogue.effective_definition(metric)` expands a technical metric down to the aggregates of datasets: its filters, whether stated on an input or carried by a measure, its shifts in time and its window, and the metrics it is built on. Two ways of writing one calculation expand to the same value.
+
+```rust
+let definition = catalogue.effective_definition(metric).unwrap();
+// sum(claim_payments.paid_amount)[payment_type equals INDEMNITY] / count(claims) by accounting_date
+println!("{definition}");
+for difference in catalogue.differences(other).unwrap() {
+    // filter: `claims.cause_cd set on count(claims)` where the primary has `none`
+    println!("{difference}");
+}
+```
+
+`differences` compares an alternative implementation with the primary one of its business metric. A difference of kind `source`, an aggregate of another dataset, is one of place: whether it is the same quantity is for reconciliation. Every other kind is a difference of logic, and the check requires the metric to state it in `deviation`.
+
+A filter and the time are compared by the dimension a field stands for, so two datasets whose fields have other names can be said to filter by the same thing.
 
 ## What it does not check
 
-Whether two implementations of one business metric compute the same: that needs their effective definitions and is not built. Whether the data agrees with what the assets say (a grain that is unique, a join's cardinality, a baseline): that needs an engine and is the third tier.
+Whether the data agrees with what the assets say (a grain that is unique, a join's cardinality, a baseline): that needs an engine and is the third tier.
 
 ## Examples
 

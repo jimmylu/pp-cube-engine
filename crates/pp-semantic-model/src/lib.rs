@@ -12,6 +12,7 @@
 
 mod asset;
 mod catalogue;
+mod effective;
 mod expr;
 mod format;
 mod kinds;
@@ -27,5 +28,8 @@ pub use asset::{
     ViewField, ViewPath, Window,
 };
 pub use catalogue::{Catalogue, Finding, ViewMeasure, ViewMember, ViewMembers};
+pub use effective::{
+    Condition, Difference, DifferenceKind, Effective, EffectiveDefinition, Operand, Subject,
+};
 pub use expr::{parse as parse_expr, Expr, ExprError, Operation};
 pub use load::{json_schema, load, load_value, Issue};

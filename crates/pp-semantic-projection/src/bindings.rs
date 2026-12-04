@@ -56,4 +56,12 @@ pub struct Implementation {
     pub to: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub scope: BTreeMap<String, Vec<String>>,
+    /// What it computes, expanded to the measures of datasets.
+    pub definition: String,
+    /// In what that differs from the primary implementation; computed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub differences: Vec<String>,
+    /// The same in the author's words, where there is a difference.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deviation: Option<String>,
 }

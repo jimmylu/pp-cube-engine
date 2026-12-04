@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.9, public edition |
+| Version | 0.10, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -208,7 +208,7 @@ In the meta-model as built, a technical metric names one view. One whose inputs 
 | Inputs | Other metrics; a `simple` metric states `agg` and a column | Measures of a view, or technical metrics; aggregation stays in the dataset's measure, so there is no `agg` and no column. Hence `inputs`, not `input_metrics` |
 | Filter | A SQL fragment with templates | Structure: member, operator, values. It is deterministic, cannot inject, and can be compared (4.5) |
 | Left out | — | `conversion`, `fill_nulls_with`, `join_to_timespine`, `period_agg`: the kernel's baseline has nothing to project them to |
-| Added | — | `implements`, `view`, `profile`, `coverage`, `priority`, `baseline`, as fields of their own |
+| Added | — | `implements`, `view`, `profile`, `coverage`, `priority`, `baseline`, `deviation`, as fields of their own |
 
 An unknown key is an error in tier 1, so a key of dbt's that this layer does not have is refused, not ignored.
 
@@ -288,7 +288,7 @@ Two consequences of using views as Cube means them:
 
 - **The authority is one field:** `implements` in the technical metric. The direction is technical to business, many to one. A business metric does not list its implementations.
 - **The index database** answers the reverse question: the implementations of a business metric, their coverage and state. It can be rebuilt.
-- **The snapshot** carries a binding file, `bindings.json`, generated beside the Cube model. The kernel does not read it; the metric service does. For each business metric it lists its technical metrics, and for each of them, as built: the view; the measure member; the member that stands for each dimension; the time member and whether a query needs a period; the data source; the profile, the coverage and the priority. The business metric's name, unit and precision are carried for display. Designed and not in the file yet: several views with the inputs and the expression, for a metric the service evaluates, and the effective definition (4.5). The file exists as a value the projection returns; nothing writes `bindings.json` to a store yet. Implementations are listed larger priority first. A Cube view cannot rename a member to a dimension's identifier, which is why the correspondence is written here.
+- **The snapshot** carries a binding file, `bindings.json`, generated beside the Cube model. The kernel does not read it; the metric service does. For each business metric it lists its technical metrics, and for each of them, as built: the view; the measure member; the member that stands for each dimension; the time member and whether a query needs a period; the data source; the profile, the coverage and the priority. The business metric's name, unit and precision are carried for display. It also carries, for each implementation, its effective definition as text, the differences from the primary implementation as computed, and the deviation as its author states it (4.5). Designed and not in the file yet: several views with the inputs and the expression, for a metric the service evaluates. The file exists as a value the projection returns; nothing writes `bindings.json` to a store yet. Implementations are listed larger priority first. A Cube view cannot rename a member to a dimension's identifier, which is why the correspondence is written here.
 - **Trace:** every generated measure carries `meta` with the technical metric, the business metric and its version, so compiled SQL leads back to a definition.
 - **Versions:** a technical metric pins the version of the business metric it implements. A new version of the business metric marks its technical metrics for review; admission refuses one that implements a version not released.
 
@@ -313,16 +313,44 @@ Derived at release and not written: the engine and data source, the views and da
 
 A profile says where the data is, how fresh, how exact and how fine. It never says what is measured.
 
-*The effective definition*, computed at release and not written: the technical metric expanded down to base measures. It is the expression, and for each input its effective filters (those the measure declares and those the metric adds) and its shift or window. The two ways of writing the first example in 4.2 expand to the same effective definition, so they are shown to be the same logic; where two implementations differ, the differences are listed one by one. This rests on measures declaring their filters as structure: a measure of a dataset states a filter as a field and values, from which its Cube `filters` are generated. Where a measure's logic is free SQL, that part of the expansion is marked opaque and the author must describe it.
+*The effective definition*, computed and not written: the technical metric expanded down to the aggregates of datasets. Built as part of the catalogue. For the first example of 4.2 it reads:
 
-*Rules*, checked in tier 2 and tier 3:
+```text
+sum(claim_payments.paid_amount)[payment_type equals INDEMNITY] / count(claims) by accounting_date
+```
+
+It is the calculation, and for each aggregate the dataset, the aggregation and the field, its effective filters (those the measure declares and those every input on the way adds), its shifts in time and its window; and the time the metric is counted by. A metric built on another metric expands to that metric's aggregates, so nothing of the names an author chose is left in it. The two ways of writing that example, the filter on the input or carried by the measure, expand to the same value.
+
+What a filter or the time is about is the **dimension** the field stands for, where it stands for one. Two datasets with fields of other names that stand for one dimension are thereby said to filter by the same thing. A field that stands for no dimension is named with its dataset, and can only equal itself.
+
+A dataset's measure is an aggregate of a field with structured filters, so nothing in an expansion is opaque. A field may be an expression; it is compared by its name.
+
+*Differences from the primary implementation*, computed for each alternative one, in the order of the calculation:
+
+| Kind | Says | A difference of |
+| --- | --- | --- |
+| `expression` | The calculation has another shape | Logic |
+| `measure` | Another aggregation or field of the same dataset | Logic |
+| `filter` | A condition one has and the other has not | Logic |
+| `offset`, `window` | Another shift in time, another window | Logic |
+| `time` | Counted by another time | Logic |
+| `source` | An aggregate of another dataset | Place |
+
+A difference of place is what a second implementation usually is: the same quantity kept in another table. Whether it is the same quantity cannot be told from two definitions; reconciliation tells. Calculations are compared part by part as written: `a + b` and `b + a` differ.
+
+*Rules.* Those of tier 2 are built; reconciliation is tier 3 and is not.
 
 | Rule | Consequence |
 | --- | --- |
-| Two implementations of one version with the same profile and the same effective definition | Refused: a duplicate |
-| Two implementations whose effective definitions are equal | The normal case: the same logic in another place |
-| Two implementations whose effective definitions differ | An exception: the differences are shown to the reviewer, who confirms them, and release requires reconciliation with the primary implementation where their coverage overlaps |
+| Several implementations and none of them primary | Refused: there is nothing to compare and reconcile with |
+| An alternative with the effective definition, the profile and the coverage of the primary | Refused: a duplicate |
+| An alternative that differs from the primary in place only, or not at all | The normal case: the same logic in another place, or with another profile |
+| An alternative that differs in logic | An exception. It states the difference in its own words, in `deviation`; without that it is refused, with the computed differences. Both are shown to the reviewer and carried in the binding file |
+| A `deviation` where no difference of logic is computed, or on the primary | Refused: the words would say more than the definitions |
 | Two implementations whose coverage overlaps | Their priorities differ, so the choice is determined |
+| An alternative whose coverage overlaps the primary's | Release requires that the two reconcile there (tier 3, not built) |
+
+A deprecated implementation serves nothing and is not compared.
 
 An implementation on aggregated data should, in time, be generated from the definition the way a pre-aggregation is, not written a second time; that is part of P4.
 
@@ -496,7 +524,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). Of the rules on several implementations in 4.5, the catalogue has those that need no logic compared: one primary, and different priorities where coverage overlaps. The effective definition is not built.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine.
 
 ## 10 Decisions
 

@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::asset::{
     Additivity, Aggregation, AnalysisView, Asset, Calculation, DataType, Dataset, Dimension,
-    DimensionKind, Exactness, Input, TechnicalMetric,
+    DimensionKind, Exactness, Input, Role, TechnicalMetric,
 };
 use crate::expr;
 use crate::load::Issue;
@@ -380,6 +380,13 @@ fn check_technical_metric(metric: &TechnicalMetric, document: &Value, report: &m
                 );
             }
         }
+    }
+    if metric.deviation.is_some() && metric.profile.role == Role::Primary {
+        report.add(
+            "/deviation",
+            "deviation",
+            "The primary implementation is what the others are compared with; it has no `deviation`",
+        );
     }
     match (metric.profile.exactness, metric.profile.tolerance) {
         (Exactness::Approximate, None) => report.add(
