@@ -43,7 +43,7 @@ A check is a Cube query on the projected model, compiled by the kernel for the e
 
 A failure says what was found: the key that repeats, the value against the expected one, the months that differ. A check that could not be asked is `not_run` with the reason: no connection for its data source, an engine that is not executed on (Doris, for now), no day or value in common with the primary, or the kind of failure the engine gave. No text of an engine, no SQL and no credential is in a report.
 
-`assets` is `pp_semantic_release::assets_digest` of the files that were checked. A release does not read a report yet.
+`assets` is `pp_semantic_release::assets_digest` of the files that were checked. `ppcube-release release --checks checks.json` keeps the report with the release and refuses one of other files; with `--require-checks` it releases only when every check ran and passed.
 
 ## Tests
 

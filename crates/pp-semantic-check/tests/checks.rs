@@ -11,7 +11,9 @@ use pp_cube_model::load_query;
 use pp_semantic_check::{evaluate, plan, run_with, CheckKind, Expectation, Outcome, Plan, Report};
 use pp_semantic_execute::Rows;
 use pp_semantic_model::Period;
-use pp_semantic_release::{assets_digest, catalogue, AssetFile};
+use pp_semantic_release::{
+    assets_digest, build_checked, catalogue, AssetFile, Checks, ReleaseError,
+};
 use serde_json::{json, Value};
 
 mod support;
@@ -528,6 +530,52 @@ fn the_report_says_how_each_check_ended_and_what_was_checked() {
         .unwrap();
     assert_eq!(again.outcome, Outcome::NotRun);
     assert!(again.detail.contains("no day in common"));
+}
+
+// scenario: P1-REL-007
+#[test]
+fn a_release_takes_the_report_as_the_checks_write_it() {
+    let files = assets();
+    // The key checks are answered with no rows; nothing else is answered.
+    let reported = run_with(&planned(&files), &mut |_, question| {
+        if question.query.to_string().contains("check__rows") {
+            Ok(rows(&[], json!([])))
+        } else {
+            Err("not asked in this test".to_owned())
+        }
+    });
+    let report = Report::new(assets_digest(&files), period(), reported);
+    assert!(report.passed > 0 && report.not_run > 0);
+    let text = report.to_json();
+
+    let release = build_checked(
+        "v1",
+        &files,
+        &Checks {
+            report: Some(&text),
+            required: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(release.files["releases/v1/checks.json"], text);
+    let counts = release.checks.unwrap();
+    assert_eq!(
+        (counts.passed, counts.failed, counts.not_run),
+        (report.passed, report.failed, report.not_run)
+    );
+    // What the report does not call passed, a release that requires it does not either.
+    assert!(!report.all_passed() && !counts.all_passed());
+    assert!(matches!(
+        build_checked(
+            "v1",
+            &files,
+            &Checks {
+                report: Some(&text),
+                required: true
+            }
+        ),
+        Err(ReleaseError::Checks(_))
+    ));
 }
 
 /// A directory of its own for one test, removed when the test ends.

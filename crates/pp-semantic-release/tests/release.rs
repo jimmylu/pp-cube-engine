@@ -10,7 +10,8 @@ use pp_cube_model::{assemble, load_query, ModelFile};
 use pp_cube_service::store::{DirectoryStore, StoreSync};
 use pp_cube_service::CubeService;
 use pp_semantic_release::{
-    build, publish, read_assets, AssetFile, Directory, Release, ReleaseError, Repository,
+    assets_digest, build, build_checked, publish, read_assets, AssetFile, Checks, Counts,
+    Directory, Release, ReleaseError, Repository,
 };
 use sha2::{Digest, Sha256};
 
@@ -614,5 +615,254 @@ fn the_command_checks_without_writing_and_releases() {
         let (code, out, error) = tool(arguments);
         assert_eq!((code, out.as_str()), (2, ""), "{arguments:?}");
         assert!(error.contains("usage:"), "{arguments:?}: {error}");
+    }
+}
+
+/// A report of the data checks of `assets`, with one check for each outcome.
+fn report(assets: &[AssetFile], outcomes: &[&str]) -> String {
+    let count = |outcome: &str| outcomes.iter().filter(|one| **one == outcome).count();
+    let checks: Vec<serde_json::Value> = outcomes
+        .iter()
+        .enumerate()
+        .map(|(at, outcome)| serde_json::json!({ "id": format!("check:{at}"), "outcome": outcome }))
+        .collect();
+    format!(
+        "{:#}\n",
+        serde_json::json!({
+            "schema": 1,
+            "assets": assets_digest(assets),
+            "period": { "from": "2026-01-01", "to": "2026-06-30" },
+            "passed": count("passed"),
+            "failed": count("failed"),
+            "not_run": count("not_run"),
+            "checks": checks,
+        })
+    )
+}
+
+// scenario: P1-REL-007
+#[test]
+fn a_release_keeps_the_report_of_its_data_checks_and_can_require_it() {
+    let assets = examples();
+    let plain = build("v1", &assets).unwrap();
+    let record = |release: &Release| -> serde_json::Value {
+        serde_json::from_str(&release.files["releases/v1/release.json"]).unwrap()
+    };
+    let with = |report: Option<&str>, required: bool| {
+        build_checked("v1", &assets, &Checks { report, required })
+    };
+
+    // Without a report the record says so, and nothing is kept.
+    assert_eq!(record(&plain)["checks"], serde_json::Value::Null);
+    assert_eq!(plain.checks, None);
+    assert!(!plain.files.contains_key("releases/v1/checks.json"));
+
+    // A report is kept as it was given, and the record says what it found.
+    let passed = report(&assets, &["passed", "passed"]);
+    let release = with(Some(&passed), false).unwrap();
+    assert_eq!(release.files["releases/v1/checks.json"], passed);
+    assert_eq!(
+        record(&release)["checks"],
+        serde_json::json!({
+            "path": "checks.json",
+            "digest": sha256(&passed),
+            "period": { "from": "2026-01-01", "to": "2026-06-30" },
+            "passed": 2,
+            "failed": 0,
+            "not_run": 0,
+            "required": false,
+        })
+    );
+    assert_eq!(
+        release.checks,
+        Some(Counts {
+            passed: 2,
+            failed: 0,
+            not_run: 0
+        })
+    );
+    // Nothing else of the release depends on it.
+    assert_eq!(release.model_digest, plain.model_digest);
+    assert_eq!(release.manifest, plain.manifest);
+    for (path, text) in &plain.files {
+        if path != "releases/v1/release.json" {
+            assert_eq!(&release.files[path], text, "{path}");
+        }
+    }
+    assert_eq!(release.files.len(), plain.files.len() + 1);
+
+    // Not required, a report with a check that failed is kept, and says so.
+    let mixed = report(&assets, &["passed", "failed", "not_run"]);
+    let release = with(Some(&mixed), false).unwrap();
+    assert_eq!(record(&release)["checks"]["failed"], 1);
+    assert_eq!(record(&release)["checks"]["not_run"], 1);
+
+    // Required: a report, of these files, in which every check ran and passed.
+    let release = with(Some(&passed), true).unwrap();
+    assert_eq!(record(&release)["checks"]["required"], true);
+    let refused = |report: Option<&str>, required: bool| match with(report, required) {
+        Err(ReleaseError::Checks(message)) => message,
+        other => panic!("{other:?}"),
+    };
+    assert!(refused(None, true).contains("required, and none is given"));
+    assert!(refused(Some(&mixed), true).contains("1 passed, 1 failed, 1 not run"));
+    for outcomes in [&["passed", "failed"][..], &["passed", "not_run"], &[]] {
+        let message = refused(Some(&report(&assets, outcomes)), true);
+        assert!(message.contains("has to have run and passed"), "{message}");
+    }
+
+    // A report of other files is not this release's, required or not.
+    let mut other = assets.clone();
+    other[0].text.push_str("# changed after the checks\n");
+    let stale = report(&assets, &["passed"]);
+    for required in [false, true] {
+        let error = build_checked(
+            "v1",
+            &other,
+            &Checks {
+                report: Some(&stale),
+                required,
+            },
+        )
+        .unwrap_err();
+        let message = error.to_string();
+        assert!(matches!(error, ReleaseError::Checks(_)));
+        assert!(message.contains("of other asset files"), "{message}");
+        assert!(message.contains(&assets_digest(&assets)), "{message}");
+        assert!(message.contains(&assets_digest(&other)), "{message}");
+    }
+
+    // What is not a report is refused, and its text is not repeated.
+    let document: serde_json::Value = serde_json::from_str(&passed).unwrap();
+    let changed = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut document = document.clone();
+        change(&mut document);
+        document.to_string()
+    };
+    for (text, what) in [
+        ("not a report: s3cret".to_owned(), "not a JSON document"),
+        (changed(&|d| d["schema"] = 2.into()), "`schema` is not 1"),
+        (changed(&|d| d["assets"] = 1.into()), "no `assets` digest"),
+        (changed(&|d| d["period"] = "2026".into()), "no `period`"),
+        (changed(&|d| d["checks"] = "none".into()), "no `checks`"),
+        (
+            changed(&|d| d["checks"][0]["outcome"] = "fine".into()),
+            "no outcome that is passed, failed or not_run",
+        ),
+        (
+            changed(&|d| d["checks"][0]["outcome"] = "failed".into()),
+            "its `passed` is not the number of its checks that are",
+        ),
+        (
+            changed(&|d| d["failed"] = serde_json::Value::Null),
+            "its `failed` is not the number",
+        ),
+    ] {
+        let message = refused(Some(&text), false);
+        assert!(message.contains(what), "{message}");
+        assert!(!message.contains("s3cret"), "{message}");
+    }
+}
+
+// scenario: P1-REL-008
+#[test]
+fn the_command_takes_a_report_and_can_require_it() {
+    let scratch = Scratch::with_assets();
+    let root = scratch.0.to_string_lossy().into_owned();
+    let assets = read_assets(&scratch.repository(), LINE).unwrap();
+    let before = scratch.keys();
+    // The report is the caller's file; it is not in the repository.
+    let outside = Scratch::new();
+    let file = |name: &str, text: &str| {
+        outside.write(name, text);
+        outside.0.join(name).to_string_lossy().into_owned()
+    };
+    let passed = report(&assets, &["passed", "passed"]);
+    let good = file("good.json", &passed);
+    let failed = file("failed.json", &report(&assets, &["passed", "failed"]));
+    let release = |version: &str, more: &[&str]| {
+        let mut arguments = vec![
+            "release",
+            "--repository",
+            &root,
+            "--line",
+            LINE,
+            "--version",
+            version,
+        ];
+        arguments.extend_from_slice(more);
+        tool(&arguments)
+    };
+
+    // Required and not there, not readable, or not all passed: nothing is written.
+    let missing = outside.0.join("none.json").to_string_lossy().into_owned();
+    for (more, what) in [
+        (&["--require-checks"][..], "required, and none is given"),
+        (&["--checks", &missing], "cannot be read"),
+        (
+            &["--checks", &failed, "--require-checks"],
+            "1 passed, 1 failed, 0 not run",
+        ),
+    ] {
+        let (code, out, error) = release("v1", more);
+        assert_eq!((code, out.as_str()), (1, ""), "{more:?}");
+        assert!(error.contains(what), "{more:?}: {error}");
+        assert_eq!(scratch.keys(), before, "{more:?}");
+    }
+
+    // With a report in which all passed, the release is written with it.
+    let (code, out, error) = release("v1", &["--require-checks", "--checks", &good]);
+    assert_eq!(code, 0, "{error}");
+    assert!(
+        out.trim_end()
+            .ends_with(", data checks: 2 passed, 0 failed, 0 not run"),
+        "{out}"
+    );
+    let kept = scratch
+        .repository()
+        .read(&format!("{LINE}/releases/v1/checks.json"))
+        .unwrap();
+    assert_eq!(kept, passed);
+    let (_, scan) = scanned(&scratch.0);
+    assert_eq!(scan.loaded, [format!("{LINE}/v1")]);
+
+    // Not required, a report with a failure is kept and told; none is told too.
+    let (code, out, _) = release("v2", &["--checks", &failed]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("data checks: 1 passed, 1 failed, 0 not run"),
+        "{out}"
+    );
+    let (code, out, _) = release("v3", &[]);
+    assert_eq!(code, 0);
+    assert!(out.trim_end().ends_with(", no data checks"), "{out}");
+
+    // The assets change: the report is of other files, and is refused.
+    let one = format!("{LINE}/assets/{}", assets[0].path);
+    scratch.write(
+        &one,
+        &format!("{}# changed after the checks\n", assets[0].text),
+    );
+    let before = scratch.keys();
+    let (code, out, error) = release("v4", &["--checks", &good]);
+    assert_eq!((code, out.as_str()), (1, ""), "{error}");
+    assert!(error.contains("of other asset files"), "{error}");
+    assert_eq!(scratch.keys(), before);
+
+    for more in [
+        &["--checks"][..],
+        &["--require-checks", "--require-checks"],
+        &["--checks", &good, "--checks", &good],
+    ] {
+        let (code, _, error) = release("v5", more);
+        assert_eq!(code, 2, "{more:?}");
+        assert!(error.contains("usage:"), "{more:?}");
+    }
+    for more in [&["--checks", good.as_str()][..], &["--require-checks"]] {
+        let mut arguments = vec!["check", "--repository", &root, "--line", LINE];
+        arguments.extend_from_slice(more);
+        let (code, _, error) = tool(&arguments);
+        assert_eq!(code, 2, "{more:?}");
+        assert!(error.contains("takes no report"), "{error}");
     }
 }
