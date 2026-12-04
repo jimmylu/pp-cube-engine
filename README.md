@@ -22,8 +22,11 @@ asset, the check of one document, its JSON Schema, and the check of assets
 taken together
 ([crates/pp-semantic-model](crates/pp-semantic-model/README.md)); and their
 projection to the Cube model the kernel compiles
-([crates/pp-semantic-projection](crates/pp-semantic-projection/README.md)).
-Nothing yet stores, releases or serves them.
+([crates/pp-semantic-projection](crates/pp-semantic-projection/README.md)); and a
+release, which writes the asset files of a business line as a model version
+the service loads
+([crates/pp-semantic-release](crates/pp-semantic-release/README.md)). Nothing
+yet approves a release or serves a metric.
 Implemented behaviour is recorded in [openspec/specs](openspec/specs).
 
 Start with [the guide](docs/guide.md); latency figures are in [performance](docs/performance.md), and running it as replicas in [deploying and upgrading](docs/deployment.md). Callers start from [the Java client](clients/java) or [the Python client](clients/python), and [a runnable example](examples/insurance-analytics) with a back end in each. To test a deployment by hand against real engines, follow [the integration test guide](docs/integration-testing.zh-CN.md) (in Chinese) with [its kit](tools/integration-kit).

@@ -1,0 +1,210 @@
+---
+source: crates/pp-semantic-release/tests/release.rs
+expression: "release.files[\"releases/2026-12/release.json\"]"
+---
+{
+  "assets": [
+    {
+      "digest": "sha256:3a8d74290156aad50fc78407bec51c4d7e39cf7c2d554e007d62112db6c343f3",
+      "id": "claim_payments",
+      "kind": "datasets",
+      "version": 3
+    },
+    {
+      "digest": "sha256:4ca0169b36b81ee3b4870f15e7690e8cfa3b48319625ef2f7b52c4b57a58a241",
+      "id": "claim_reserves",
+      "kind": "datasets",
+      "version": 1
+    },
+    {
+      "digest": "sha256:89a2054bce21bf316137fc07b198d4155851edc814b13ec323e8f832f2bbda09",
+      "id": "claims",
+      "kind": "datasets",
+      "version": 1
+    },
+    {
+      "digest": "sha256:670d3b9bdcd519d3905819c7654eb49c9662bd6a0aea6d29ecd871a04ad43a88",
+      "id": "policies",
+      "kind": "datasets",
+      "version": 1
+    },
+    {
+      "digest": "sha256:2f77099c14e1a7341cbac8592d0f04cdd2082c7b0c4ef7efa7845676388d3724",
+      "id": "products",
+      "kind": "datasets",
+      "version": 1
+    },
+    {
+      "digest": "sha256:78e5917f4ace963a2744c5b32bd2c631f1020d252181f7bb660c313360831880",
+      "id": "accounting_date",
+      "kind": "dimensions",
+      "version": 1
+    },
+    {
+      "digest": "sha256:3e2a995b3fe88a7bfe2f101bfb5f2c3501c293b545499a184cbee60847becd95",
+      "id": "country",
+      "kind": "dimensions",
+      "version": 1
+    },
+    {
+      "digest": "sha256:ddeb658a36af91ef425f359f72eb857dfb1155eac23c485a50fa8a8495feeeb3",
+      "id": "line_of_business",
+      "kind": "dimensions",
+      "version": 1
+    },
+    {
+      "digest": "sha256:26f182b54bbad215f8890288966fe9b5a18a7b703a11557da5722002e142676a",
+      "id": "payment_type",
+      "kind": "dimensions",
+      "version": 1
+    },
+    {
+      "digest": "sha256:c9a481283df25b041286bbe821899ea523906b4404a8277e50257a00c2bdafdb",
+      "id": "policy",
+      "kind": "dimensions",
+      "version": 1
+    },
+    {
+      "digest": "sha256:5a2dcb0611edbce57113bfbb57acbb2d7205c8dfe3791eb7f496e8afa67ad7ea",
+      "id": "region",
+      "kind": "dimensions",
+      "version": 2
+    },
+    {
+      "digest": "sha256:ebff315016ca3925293debda2114cf0fe4837ce48caa49c7289479c8b7a02109",
+      "id": "report_date",
+      "kind": "dimensions",
+      "version": 1
+    },
+    {
+      "digest": "sha256:83e6d05dcd694e6c80f8e09f7f501bc60d98163f3c38074509754bd9fd7468db",
+      "id": "expense_share",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:bf9f8d2ce268bbc201eebe3f9ae04885877fe7957b8d0ed1ad9d2363e5b8b8b8",
+      "id": "expenses_prior_year",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:65433a1eb4405b136a73eb8f2d176c9214abde4e1c96c2107c058a5ccfb81eb2",
+      "id": "indemnity_severity",
+      "kind": "metrics",
+      "version": 2
+    },
+    {
+      "digest": "sha256:9416106dbef36b3dad4cf9f307e986e0488f4f1d71b418c765472e52d9034c7c",
+      "id": "indemnity_severity_prior_year",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:36219f7e9bed8072524b24517f02954e3ea855d1d38c9c786750ee71eb87396c",
+      "id": "paid_growth_annual",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:9f1f00cca8f923e82d226845d962040084310e0279bfa997dac180be40f35dd6",
+      "id": "paid_per_claim",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:a4b09b942e57a9ea7694701241391d1cfc46f45eafa984917dec754056d84dd5",
+      "id": "paid_total",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:30f0c53bfeb695c9d4697887a3b869f5610f1e77848d1369b748587f46f2de41",
+      "id": "paid_trailing_year",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:f76d8b715510410752842d3fb8ff1d1681ef4d1e712d249f4a51847d021fe7a2",
+      "id": "paid_year_to_date",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:b34b93691959ce3bdb5dc8a4114e3a4775180fc06a7457c85695e52e46ec1729",
+      "id": "tm_expense_share",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:9667d4d5ef3564000544127e9e0185e630cb43151ff8d3f30a722466c8458521",
+      "id": "tm_expenses_prior_year",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:64e44bc43ab98049e380290366c7a54c42dfaca84c7e431286868fa0e0de561d",
+      "id": "tm_indemnity_severity",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:468e494a3b760e73ceeff36498baa22406be492afe336227b4a2e81ced81eb25",
+      "id": "tm_indemnity_severity_prior_year",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:9220f0424aa311d6999fd3f435f611129146aab64c2a2865d1561bc25591c171",
+      "id": "tm_paid_growth_annual",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:28563e228bb0972803c35aa79a36054f4a0da3ad4e9eee2e0309eced29cd60d3",
+      "id": "tm_paid_per_claim",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:771f094a55b334a9675cb4f10364f744af1eda010203f34a180e979af25ab693",
+      "id": "tm_paid_total",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:9c93a3d9984c979252dc717c0bf72a561c8e770cb9f7b708f4842409c96c21c5",
+      "id": "tm_paid_total_fast",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:183a947ff5980ab59354bb6be4266cef1d8122ba79dca03645093dc632c3a86f",
+      "id": "tm_paid_trailing_year",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:a54b0286f57eddd10b11c9c899170fcab1e8b7fbf78634197ade117127b15af5",
+      "id": "tm_paid_year_to_date",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:f4e2d8c1e30e2661d47ccd41c53941845c061fc49b4524909d96460c68147260",
+      "id": "claims_overview",
+      "kind": "views",
+      "version": 2
+    }
+  ],
+  "bindings": {
+    "digest": "sha256:d8cb7f04843d859e4c28a58fdb838af6bc42dc3d819ae56e8212a91667792ab5",
+    "path": "bindings.json"
+  },
+  "model": {
+    "digest": "sha256:44870a7faef7ed126dc98a23df58c48804ba53ce6d4646d9c863c79f85cfb4d6",
+    "path": "models/2026-12"
+  },
+  "schema": 1,
+  "version": "2026-12"
+}

@@ -2,13 +2,15 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 版本 | 0.6，公开版 |
-| 日期 | 2026-12-03 |
+| 版本 | 0.7，公开版 |
+| 日期 | 2026-12-04 |
 | 状态 | 按已建成的样子描述内核。讲到语义层其余部分的地方，会说明哪些是设计、哪些已经存在 |
 
 > 本文为英文原文 [Engine kernel design](../engine-kernel.md) 的中文翻译。
 
 本文是[引擎设计](engine-design_cn.md)的延续，该文的第 0 至 4 章在前；小于 5 的章节号都在那份文档里。内核周围的那一层在[语义层设计](semantic-layer_cn.md)中描述。
+
+**0.7 中的变化**：第九个 crate，`pp-semantic-release`（5.1、5.3）。
 
 **0.6 中的变化**：文档被拉回到与代码一致。门面的代码清单（6.4）就是代码里的；线程模型（6.5）不再描述一个曾经计划、但从未建成的按线程缓存；结构（5.1、5.3）展示八个 crate 及其真实的依赖；服务（6.8）按它的各个部分来描述；凡是把指标服务或执行组件写得好像已经存在的地方，现在都写明是设计。
 
@@ -33,9 +35,10 @@ flowchart TB
     U["cubesqlplanner（上游，未改动）<br/>语义规划 · SQL 生成"]
   end
 
-  subgraph L["语义层，就已建成的部分而言：库"]
+  subgraph L["语义层，就已建成的部分而言"]
     SM["pp-semantic-model<br/>元模型 · 第 1、2 层校验"]
     SP["pp-semantic-projection<br/>资产到 Cube 模型和绑定文件"]
+    SR["pp-semantic-release<br/>资产文件到存储中的一个模型版本"]
   end
 
   V["pp-cube-conformance<br/>执行用例与清单（manifest）"]
@@ -55,6 +58,8 @@ flowchart TB
   SM --> M
   SP --> SM
   SP --> M
+  SR --> SP
+  SR -->|"写入服务所读取的模型版本"| S
   V --> C
   V --> SP
   CL -->|"自己执行 SQL"| OLAP
@@ -82,7 +87,8 @@ pp-cube-engine/
 │   ├── pp-cube-service          the gRPC service and process entry point; model store, worker pool, telemetry
 │   ├── pp-cube-conformance      shared execution cases and their manifests, a domain scenario, cases on a projected model
 │   ├── pp-semantic-model        the semantic layer's meta-model and the first two tiers of its validation
-│   └── pp-semantic-projection   semantic assets to a Cube model and a binding file
+│   ├── pp-semantic-projection   semantic assets to a Cube model and a binding file
+│   └── pp-semantic-release      asset files to a model version the service loads; the tool ppcube-release
 ├── templates/                   dialect templates (data files): presto · doris · druid
 ├── clients/                     Java and Python clients, stubs generated from the service contract
 ├── examples/                    an insurance portal with a Java and a Python back end, and a model store
@@ -105,9 +111,10 @@ pp-cube-engine/
 | `pp-cube-service` | `pp-cube-compile`、`pp-cube-model` |
 | `pp-semantic-model` | `pp-cube-model`，为了过滤运算符 |
 | `pp-semantic-projection` | `pp-semantic-model`、`pp-cube-model`；门面仅在它的测试中 |
-| `pp-cube-conformance` | `pp-cube-compile`、`pp-cube-model`，以及两个语义 crate，用于投影模型上的用例 |
+| `pp-semantic-release` | `pp-semantic-projection`、`pp-semantic-model`、`pp-cube-model`，以及用于计算模型摘要的 `pp-cube-compile`；服务仅在它的测试中 |
+| `pp-cube-conformance` | `pp-cube-compile`、`pp-cube-model`，以及 `pp-semantic-model` 和 `pp-semantic-projection`，用于投影模型上的用例 |
 
-两个语义 crate 都是库：工作区里还没有任何东西从存储读取资产，或把投影写入存储。语义层的其余部分（编写、发布、规划、权限执行、执行、执行依据）在[语义层设计](semantic-layer_cn.md)中设计，并将加入同一个工作区。
+`pp-semantic-model` 和 `pp-semantic-projection` 是不读任何文件的库。`pp-semantic-release` 读取一个业务线的资产文件，并把一个模型版本写到服务的存储能找到的地方；它与服务共享那个目录，不共享代码。语义层的其余部分（编写、发布、规划、权限执行、执行、执行依据）在[语义层设计](semantic-layer_cn.md)中设计，并将加入同一个工作区。
 
 ## 6 各 crate 的设计
 
