@@ -1367,6 +1367,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pp-semantic-execute"
+version = "0.2.0"
+dependencies = [
+ "pp-cube-compile",
+ "pp-cube-model",
+ "serde",
+ "serde_json",
+ "serde_norway",
+ "ureq",
+]
+
+[[package]]
 name = "pp-semantic-model"
 version = "0.2.0"
 dependencies = [

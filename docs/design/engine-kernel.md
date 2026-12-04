@@ -2,11 +2,13 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.7, public edition |
+| Version | 0.8, public edition |
 | Date | 2026-12-04 |
 | Status | Describes the kernel as built. Where it speaks of the rest of the semantic layer, it says what is designed and what exists |
 
 Continuation of [Engine design](engine-design.md), whose chapters 0 to 4 come first; section numbers below 5 are in that document. The layer around the kernel is described in [Semantic layer design](semantic-layer.md).
+
+**What changed in 0.8**: a tenth crate, `pp-semantic-execute`, the first code of the project that speaks to an engine (5.1, 5.3, chapter 7).
 
 **What changed in 0.7**: a ninth crate, `pp-semantic-release` (5.1, 5.3).
 
@@ -37,6 +39,7 @@ flowchart TB
     SM["pp-semantic-model<br/>meta-model · tiers 1 and 2 of validation"]
     SP["pp-semantic-projection<br/>assets to a Cube model and a binding file"]
     SR["pp-semantic-release<br/>asset files to a model version in the store"]
+    SX["pp-semantic-execute<br/>one compiled statement on an engine"]
   end
 
   V["pp-cube-conformance<br/>execution cases and manifests"]
@@ -58,6 +61,8 @@ flowchart TB
   SP --> M
   SR --> SP
   SR -->|"writes model versions the service reads"| S
+  SX --> C
+  SX -->|"a compiled statement · rows back"| OLAP
   V --> C
   V --> SP
   CL -->|"execute the SQL themselves"| OLAP
@@ -86,7 +91,8 @@ pp-cube-engine/
 │   ├── pp-cube-conformance      shared execution cases and their manifests, a domain scenario, cases on a projected model
 │   ├── pp-semantic-model        the semantic layer's meta-model and the first two tiers of its validation
 │   ├── pp-semantic-projection   semantic assets to a Cube model and a binding file
-│   └── pp-semantic-release      asset files to a model version the service loads; the tool ppcube-release
+│   ├── pp-semantic-release      asset files to a model version the service loads; the tool ppcube-release
+│   └── pp-semantic-execute      one compiled statement on an engine, and its rows: Presto and Druid
 ├── templates/                   dialect templates (data files): presto · doris · druid
 ├── clients/                     Java and Python clients, stubs generated from the service contract
 ├── examples/                    an insurance portal with a Java and a Python back end, and a model store
@@ -110,9 +116,10 @@ Dependencies between the crates, all one way:
 | `pp-semantic-model` | `pp-cube-model`, for the filter operators |
 | `pp-semantic-projection` | `pp-semantic-model`, `pp-cube-model`; the facade in its tests only |
 | `pp-semantic-release` | `pp-semantic-projection`, `pp-semantic-model`, `pp-cube-model`, and `pp-cube-compile` for the model's digest; the service in its tests only |
+| `pp-semantic-execute` | `pp-cube-compile`, for the compile result it takes |
 | `pp-cube-conformance` | `pp-cube-compile`, `pp-cube-model`, and `pp-semantic-model` and `pp-semantic-projection` for the cases on a projected model |
 
-`pp-semantic-model` and `pp-semantic-projection` are libraries that read no file. `pp-semantic-release` reads the asset files of a business line and writes a model version where the service's store finds it; it and the service share that directory and no code. The rest of the semantic layer (authoring, release, planning, permission enforcement, execution, execution basis) is designed in [Semantic layer design](semantic-layer.md) and will join the same workspace.
+`pp-semantic-model` and `pp-semantic-projection` are libraries that read no file. `pp-semantic-release` reads the asset files of a business line and writes a model version where the service's store finds it; it and the service share that directory and no code. `pp-semantic-execute` takes a compile result and a connection and returns rows, on Presto and Druid; nothing in the workspace calls it yet, and the kernel still speaks to no engine. The rest of the semantic layer (authoring, release, planning, permission enforcement, execution, execution basis) is designed in [Semantic layer design](semantic-layer.md) and will join the same workspace.
 
 ## 6 Design of each crate
 
@@ -354,7 +361,7 @@ In 0.4 this chapter divided work between an external caller and the kernel. The 
 | Structured query → Cube query | Metric service: definitions by identifier, implementation choice, available dimensions, relative periods to absolute dates | — | No. The caller writes the Cube query |
 | Permission conclusions → row-level filters | Metric service enforces; the decision is an external service's | Appends the filters as top-level conditions | The kernel's part. The caller supplies the filters |
 | Compilation | Calls | Does it | Yes |
-| Executing SQL | Execution component through an engine adapter: binds parameters, applies session properties, does not rewrite the SQL | — | No. The caller executes; the example and the kit show how |
+| Executing SQL | Execution component through an engine adapter: binds parameters, applies session properties, does not rewrite the SQL | — | A library that does this for one statement on Presto and Druid, `pp-semantic-execute`. No component uses it for a caller yet: the caller executes; the example and the kit show how |
 | Result handling, output control, execution basis | Does it | Supplies column information, the cubes and tables used, the fingerprint | The kernel's part |
 | Features that need several queries, such as `compareDateRange` | Splits them into several compilations and merges the results | — | No |
 
