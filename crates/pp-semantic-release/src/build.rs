@@ -5,7 +5,7 @@ use std::fmt;
 
 use pp_cube_compile::model_digest;
 use pp_cube_model as cube;
-use pp_semantic_model::{load, AssetKind, Catalogue, Finding, Issue};
+use pp_semantic_model::{load, Asset, AssetKind, Catalogue, Finding, Issue};
 use pp_semantic_projection::{project, to_yaml};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -108,13 +108,12 @@ fn sha256(text: &str) -> String {
         })
 }
 
-/// Builds the release `version` from the asset files of one business line.
-pub fn build(version: &str, assets: &[AssetFile]) -> Result<Release, ReleaseError> {
-    if !version_name(version) {
-        return Err(ReleaseError::Name(format!(
-            "`{version}` is not a version: letters, digits, `.`, `_` and `-`, starting with a letter or a digit"
-        )));
-    }
+/// An asset file with the kind and the id its place gives it.
+type Placed<'a> = (AssetKind, &'a str, &'a AssetFile);
+
+/// The asset files in the order of their paths, each loaded: every file is
+/// where its kind says, is a valid document and is named after its asset.
+fn loaded(assets: &[AssetFile]) -> Result<(Vec<Placed<'_>>, Vec<Asset>), ReleaseError> {
     let mut files: Vec<&AssetFile> = assets.iter().collect();
     files.sort_by(|a, b| a.path.cmp(&b.path));
 
@@ -172,6 +171,37 @@ pub fn build(version: &str, assets: &[AssetFile]) -> Result<Release, ReleaseErro
     if !documents.is_empty() {
         return Err(ReleaseError::Documents(documents));
     }
+    Ok((placed, loaded))
+}
+
+/// The assets of the files as one catalogue, with the faults of the files
+/// themselves refused as a release refuses them. What does not hold between
+/// the assets is for the catalogue's own check.
+pub fn catalogue(assets: &[AssetFile]) -> Result<Catalogue, ReleaseError> {
+    Ok(Catalogue::new(loaded(assets)?.1))
+}
+
+/// One digest of all the asset files: of each path and the digest of its
+/// text, in the order of the paths. Two sets of files have the same digest
+/// exactly when they have the same files with the same text.
+pub fn assets_digest(assets: &[AssetFile]) -> String {
+    let mut files: Vec<&AssetFile> = assets.iter().collect();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    let lines: String = files
+        .iter()
+        .map(|file| format!("{}\n{}\n", file.path, sha256(&file.text)))
+        .collect();
+    sha256(&lines)
+}
+
+/// Builds the release `version` from the asset files of one business line.
+pub fn build(version: &str, assets: &[AssetFile]) -> Result<Release, ReleaseError> {
+    if !version_name(version) {
+        return Err(ReleaseError::Name(format!(
+            "`{version}` is not a version: letters, digits, `.`, `_` and `-`, starting with a letter or a digit"
+        )));
+    }
+    let (placed, loaded) = loaded(assets)?;
 
     let recorded: Vec<serde_json::Value> = loaded
         .iter()

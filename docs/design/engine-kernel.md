@@ -2,11 +2,13 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.8, public edition |
+| Version | 0.9, public edition |
 | Date | 2026-12-04 |
 | Status | Describes the kernel as built. Where it speaks of the rest of the semantic layer, it says what is designed and what exists |
 
 Continuation of [Engine design](engine-design.md), whose chapters 0 to 4 come first; section numbers below 5 are in that document. The layer around the kernel is described in [Semantic layer design](semantic-layer.md).
+
+**What changed in 0.9**: an eleventh crate, `pp-semantic-check`, which is the first to use `pp-semantic-execute` (5.1, 5.3).
 
 **What changed in 0.8**: a tenth crate, `pp-semantic-execute`, the first code of the project that speaks to an engine (5.1, 5.3, chapter 7).
 
@@ -40,6 +42,7 @@ flowchart TB
     SP["pp-semantic-projection<br/>assets to a Cube model and a binding file"]
     SR["pp-semantic-release<br/>asset files to a model version in the store"]
     SX["pp-semantic-execute<br/>one compiled statement on an engine"]
+    SK["pp-semantic-check<br/>data checks of assets on an engine"]
   end
 
   V["pp-cube-conformance<br/>execution cases and manifests"]
@@ -62,6 +65,9 @@ flowchart TB
   SR --> SP
   SR -->|"writes model versions the service reads"| S
   SX --> C
+  SK --> SX
+  SK --> SP
+  SK --> C
   SX -->|"a compiled statement · rows back"| OLAP
   V --> C
   V --> SP
@@ -92,7 +98,8 @@ pp-cube-engine/
 │   ├── pp-semantic-model        the semantic layer's meta-model and the first two tiers of its validation
 │   ├── pp-semantic-projection   semantic assets to a Cube model and a binding file
 │   ├── pp-semantic-release      asset files to a model version the service loads; the tool ppcube-release
-│   └── pp-semantic-execute      one compiled statement on an engine, and its rows: Presto and Druid
+│   ├── pp-semantic-execute      one compiled statement on an engine, and its rows: Presto and Druid
+│   └── pp-semantic-check        data checks of assets on an engine; the tool ppcube-check
 ├── templates/                   dialect templates (data files): presto · doris · druid
 ├── clients/                     Java and Python clients, stubs generated from the service contract
 ├── examples/                    an insurance portal with a Java and a Python back end, and a model store
@@ -117,9 +124,10 @@ Dependencies between the crates, all one way:
 | `pp-semantic-projection` | `pp-semantic-model`, `pp-cube-model`; the facade in its tests only |
 | `pp-semantic-release` | `pp-semantic-projection`, `pp-semantic-model`, `pp-cube-model`, and `pp-cube-compile` for the model's digest; the service in its tests only |
 | `pp-semantic-execute` | `pp-cube-compile`, for the compile result it takes |
+| `pp-semantic-check` | `pp-semantic-execute`, `pp-semantic-projection`, `pp-semantic-model`, `pp-semantic-release` for reading asset files, and `pp-cube-compile` and `pp-cube-model` to compile its questions |
 | `pp-cube-conformance` | `pp-cube-compile`, `pp-cube-model`, and `pp-semantic-model` and `pp-semantic-projection` for the cases on a projected model |
 
-`pp-semantic-model` and `pp-semantic-projection` are libraries that read no file. `pp-semantic-release` reads the asset files of a business line and writes a model version where the service's store finds it; it and the service share that directory and no code. `pp-semantic-execute` takes a compile result and a connection and returns rows, on Presto and Druid; nothing in the workspace calls it yet, and the kernel still speaks to no engine. The rest of the semantic layer (authoring, release, planning, permission enforcement, execution, execution basis) is designed in [Semantic layer design](semantic-layer.md) and will join the same workspace.
+`pp-semantic-model` and `pp-semantic-projection` are libraries that read no file. `pp-semantic-release` reads the asset files of a business line and writes a model version where the service's store finds it; it and the service share that directory and no code. `pp-semantic-execute` takes a compile result and a connection and returns rows, on Presto and Druid; `pp-semantic-check` calls it, for the data checks of assets; the kernel still speaks to no engine. The rest of the semantic layer (authoring, release, planning, permission enforcement, execution, execution basis) is designed in [Semantic layer design](semantic-layer.md) and will join the same workspace.
 
 ## 6 Design of each crate
 

@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.12, public edition |
+| Version | 0.13, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -338,7 +338,7 @@ A dataset's measure is an aggregate of a field with structured filters, so nothi
 
 A difference of place is what a second implementation usually is: the same quantity kept in another table. Whether it is the same quantity cannot be told from two definitions; reconciliation tells. Calculations are compared part by part as written: `a + b` and `b + a` differ.
 
-*Rules.* Those of tier 2 are built; reconciliation is tier 3 and is not.
+*Rules.* Those of tier 2 are built in the catalogue; reconciliation is tier 3 and is built as a data check (5.4).
 
 | Rule | Consequence |
 | --- | --- |
@@ -348,7 +348,7 @@ A difference of place is what a second implementation usually is: the same quant
 | An alternative that differs in logic | An exception. It states the difference in its own words, in `deviation`; without that it is refused, with the computed differences. Both are shown to the reviewer and carried in the binding file |
 | A `deviation` where no difference of logic is computed, or on the primary | Refused: the words would say more than the definitions |
 | Two implementations whose coverage overlaps | Their priorities differ, so the choice is determined |
-| An alternative whose coverage overlaps the primary's | Release requires that the two reconcile there (tier 3, not built) |
+| An alternative whose coverage overlaps the primary's | The two are reconciled there by a data check of tier 3. A release does not yet require its report |
 
 A deprecated implementation serves nothing and is not compared.
 
@@ -415,6 +415,22 @@ One meta-model, three artifacts derived from it: the JSON Schema given to a mode
 | 3 Data checks | Compiles for the target engine; dry-runs; the grain key is unique; declared cardinality holds; a technical metric reconciles with its baseline, and with the primary implementation where there is one | An engine |
 
 A candidate passes tiers 1 and 2 before review. An object that computes passes tier 3 before release. **For a technical metric, reconciliation is a condition of release:** nothing else shows that it computes what its dictionary entry says. An error names the path, the rule and the reason: readable errors are what an agent learns from.
+
+**Tier 3 as built**, for Presto and Druid, as `ppcube-check`:
+
+| Check | Asks | Passes when |
+| --- | --- | --- |
+| Dry run | Every technical metric, by month, one row | The engine answers |
+| Grain | A count of rows by the fields of a dataset's grain, where it is more than one | No row comes back |
+| Join key | The same, by the key a join goes to in its target; for one to one, also by the key it comes from | No row comes back |
+| Baseline | A technical metric over the period and slice of each row of its baseline that it covers | The value is within the tolerance, a fraction of the expected one |
+| Primary | An alternative implementation and the primary one, month by month, over the days and values both cover | Every month agrees: within the alternative's own tolerance if it is approximate, else to nine digits |
+
+- A check is a Cube query on the projected model, compiled by the kernel like any other. It reads through the same mandatory filters and is written by the same dialect templates; no SQL is written for a check.
+- The count of rows a key check needs is added to a copy of the model, never to a released one.
+- A grain is asked over the days the caller names, by the dataset's first time field, and over all rows where it has none. A join key is asked over the whole of the target: a row may join a row written at any time. The report says which days each check read; "holds in these days" is not said as "holds".
+- A check that cannot be asked, for want of a connection, an engine that is not executed on, or days in common, is in the report as not run, with the reason. Nothing is passed over, and a report passes only when every check ran and passed.
+- The report names the asset files it checked by one digest, so a release can tell that a report is of its assets. A failure says what was found: the key that repeats and how often, the value against the expected one, the months that differ.
 
 ## 6 Release
 
@@ -485,7 +501,7 @@ One Rust workspace. Existing crates are kept as they are; new crates depend on e
 | Plane | Components | State |
 | --- | --- | --- |
 | Entry | Service API (authoring, release, serving); authoring tools over MCP; client libraries; in-browser validation | The compile service `pp-cube-service` (gRPC: compile, validate a model, metadata, model versions) and the Java and Python clients exist; the rest is new |
-| Authoring | Meta-model and schema generation; three-tier validator; change units, difference, impact; metadata and profile reading | The meta-model, its JSON Schema and tiers 1 and 2 exist as `pp-semantic-model`; the rest is new |
+| Authoring | Meta-model and schema generation; three-tier validator; change units, difference, impact; metadata and profile reading | The meta-model, its JSON Schema and tiers 1 and 2 exist as `pp-semantic-model`, and tier 3 as `pp-semantic-check` on Presto and Druid; the rest is new |
 | Release | Admission and evaluation; snapshot; projection to the Cube model and to the context service | Projection to the Cube model and the binding file exist as `pp-semantic-projection`; a release from asset files to a model version the compile service offers exists as `pp-semantic-release`, without admission, approval or switching (8.2); the rest is new |
 | Serving | Query check and planning; permission enforcement; engine adapters; execution basis | New. The example's back ends and the integration kit show the chain end to end by hand: compile, execute, row-level filters. Executing one compiled statement on Presto or Druid exists as a library, `pp-semantic-execute` |
 | Compile kernel | `pp-cube-compile`, `pp-cube-adapter`, `pp-cube-dialect`, `pp-cube-model`; hosted by `pp-cube-service` | Exists |
@@ -541,7 +557,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is not built.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is. The data checks of tier 3 exist as `pp-semantic-check` for Presto and Druid: dry runs, unique grains, join keys, baselines and the primary implementation (5.4). A release does not ask for their report yet.
 
 ## 10 Decisions
 

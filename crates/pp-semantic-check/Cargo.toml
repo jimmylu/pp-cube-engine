@@ -1,0 +1,30 @@
+[package]
+name = "pp-semantic-check"
+description = "Data checks of semantic assets on an engine: dry runs, unique grains, join keys and reconciliation."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ppcube-check"
+path = "src/main.rs"
+
+[dependencies]
+pp-cube-compile = { path = "../pp-cube-compile" }
+pp-cube-model = { path = "../pp-cube-model" }
+pp-semantic-execute = { path = "../pp-semantic-execute" }
+pp-semantic-model = { path = "../pp-semantic-model" }
+pp-semantic-projection = { path = "../pp-semantic-projection" }
+pp-semantic-release = { path = "../pp-semantic-release" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+pp-cube-conformance = { path = "../pp-cube-conformance" }
+# Same pin as pp-cube-compile; see the note there.
+insta = { version = "~1.43", default-features = false }
+
+[lints]
+workspace = true

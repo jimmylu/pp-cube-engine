@@ -17,7 +17,7 @@
 mod build;
 mod repository;
 
-pub use build::{build, AssetFile, Release, ReleaseError};
+pub use build::{assets_digest, build, catalogue, AssetFile, Release, ReleaseError};
 pub use repository::{publish, read_assets, Directory, Repository};
 
 /// The directory of a business line that holds its asset files.
