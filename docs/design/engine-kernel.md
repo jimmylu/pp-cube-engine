@@ -2,11 +2,13 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.6, public edition |
-| Date | 2026-12-03 |
+| Version | 0.7, public edition |
+| Date | 2026-12-04 |
 | Status | Describes the kernel as built. Where it speaks of the rest of the semantic layer, it says what is designed and what exists |
 
 Continuation of [Engine design](engine-design.md), whose chapters 0 to 4 come first; section numbers below 5 are in that document. The layer around the kernel is described in [Semantic layer design](semantic-layer.md).
+
+**What changed in 0.7**: a ninth crate, `pp-semantic-release` (5.1, 5.3).
 
 **What changed in 0.6**: the document is brought back to the code. The listing of the facade (6.4) is the code's; the thread model (6.5) no longer describes a per-thread cache that was planned and never built; the structure (5.1, 5.3) shows the eight crates and their real dependencies; the service (6.8) is described by its parts; and wherever the metric service or an execution component was written as if it existed, it now says designed.
 
@@ -31,9 +33,10 @@ flowchart TB
     U["cubesqlplanner (upstream, unmodified)<br/>semantic planning · SQL generation"]
   end
 
-  subgraph L["Semantic layer, as far as built: libraries"]
+  subgraph L["Semantic layer, as far as built"]
     SM["pp-semantic-model<br/>meta-model · tiers 1 and 2 of validation"]
     SP["pp-semantic-projection<br/>assets to a Cube model and a binding file"]
+    SR["pp-semantic-release<br/>asset files to a model version in the store"]
   end
 
   V["pp-cube-conformance<br/>execution cases and manifests"]
@@ -53,6 +56,8 @@ flowchart TB
   SM --> M
   SP --> SM
   SP --> M
+  SR --> SP
+  SR -->|"writes model versions the service reads"| S
   V --> C
   V --> SP
   CL -->|"execute the SQL themselves"| OLAP
@@ -80,7 +85,8 @@ pp-cube-engine/
 │   ├── pp-cube-service          the gRPC service and process entry point; model store, worker pool, telemetry
 │   ├── pp-cube-conformance      shared execution cases and their manifests, a domain scenario, cases on a projected model
 │   ├── pp-semantic-model        the semantic layer's meta-model and the first two tiers of its validation
-│   └── pp-semantic-projection   semantic assets to a Cube model and a binding file
+│   ├── pp-semantic-projection   semantic assets to a Cube model and a binding file
+│   └── pp-semantic-release      asset files to a model version the service loads; the tool ppcube-release
 ├── templates/                   dialect templates (data files): presto · doris · druid
 ├── clients/                     Java and Python clients, stubs generated from the service contract
 ├── examples/                    an insurance portal with a Java and a Python back end, and a model store
@@ -103,9 +109,10 @@ Dependencies between the crates, all one way:
 | `pp-cube-service` | `pp-cube-compile`, `pp-cube-model` |
 | `pp-semantic-model` | `pp-cube-model`, for the filter operators |
 | `pp-semantic-projection` | `pp-semantic-model`, `pp-cube-model`; the facade in its tests only |
-| `pp-cube-conformance` | `pp-cube-compile`, `pp-cube-model`, and the two semantic crates for the cases on a projected model |
+| `pp-semantic-release` | `pp-semantic-projection`, `pp-semantic-model`, `pp-cube-model`, and `pp-cube-compile` for the model's digest; the service in its tests only |
+| `pp-cube-conformance` | `pp-cube-compile`, `pp-cube-model`, and `pp-semantic-model` and `pp-semantic-projection` for the cases on a projected model |
 
-The two semantic crates are libraries: nothing in the workspace reads assets from a store or writes a projection to one yet. The rest of the semantic layer (authoring, release, planning, permission enforcement, execution, execution basis) is designed in [Semantic layer design](semantic-layer.md) and will join the same workspace.
+`pp-semantic-model` and `pp-semantic-projection` are libraries that read no file. `pp-semantic-release` reads the asset files of a business line and writes a model version where the service's store finds it; it and the service share that directory and no code. The rest of the semantic layer (authoring, release, planning, permission enforcement, execution, execution basis) is designed in [Semantic layer design](semantic-layer.md) and will join the same workspace.
 
 ## 6 Design of each crate
 
