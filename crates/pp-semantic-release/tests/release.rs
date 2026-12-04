@@ -71,6 +71,7 @@ fn examples() -> Vec<AssetFile> {
         "datasets",
         "views",
         "metrics",
+        "baselines",
         "technical-metrics",
     ] {
         let mut entries: Vec<_> = std::fs::read_dir(root.join(kind))

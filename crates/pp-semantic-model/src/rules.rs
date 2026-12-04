@@ -7,8 +7,8 @@ use pp_cube_model::Operator;
 use serde_json::Value;
 
 use crate::asset::{
-    Additivity, Aggregation, AnalysisView, Asset, Calculation, DataType, Dataset, Dimension,
-    DimensionKind, Exactness, Input, Role, TechnicalMetric,
+    Additivity, Aggregation, AnalysisView, Asset, Baseline, Calculation, DataType, Dataset,
+    Dimension, DimensionKind, Exactness, Input, Role, TechnicalMetric,
 };
 use crate::expr;
 use crate::load::Issue;
@@ -32,7 +32,30 @@ pub(crate) fn check(asset: &Asset, document: &Value, issues: &mut Vec<Issue>) {
         Asset::Dataset(dataset) => check_dataset(dataset, &mut report),
         Asset::View(view) => check_view(view, &mut report),
         Asset::BusinessMetric(_) => {}
+        Asset::Baseline(baseline) => check_baseline(baseline, &mut report),
         Asset::TechnicalMetric(metric) => check_technical_metric(metric, document, &mut report),
+    }
+}
+
+fn check_baseline(baseline: &Baseline, report: &mut Report<'_>) {
+    let mut seen = BTreeSet::new();
+    for (index, row) in baseline.rows.iter().enumerate() {
+        let at = format!("/rows/{index}");
+        // Both are `yyyy-mm-dd`, so the order of the text is the order in time.
+        if row.period.from > row.period.to {
+            report.add(
+                format!("{at}/period/to"),
+                "period",
+                format!("`{}` is before `{}`", row.period.to, row.period.from),
+            );
+        }
+        if !seen.insert((&row.period, &row.slice)) {
+            report.add(
+                at,
+                "unique",
+                "There is already a value for this period and this slice",
+            );
+        }
     }
 }
 

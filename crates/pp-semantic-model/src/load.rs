@@ -80,6 +80,7 @@ fn typed(kind: AssetKind, document: &Value) -> Result<Asset, serde_json::Error> 
         AssetKind::Dataset => Asset::Dataset(Deserialize::deserialize(document)?),
         AssetKind::View => Asset::View(Deserialize::deserialize(document)?),
         AssetKind::BusinessMetric => Asset::BusinessMetric(Deserialize::deserialize(document)?),
+        AssetKind::Baseline => Asset::Baseline(Deserialize::deserialize(document)?),
         AssetKind::TechnicalMetric => Asset::TechnicalMetric(Deserialize::deserialize(document)?),
     })
 }
@@ -94,6 +95,7 @@ pub fn json_schema(kind: AssetKind) -> Value {
         AssetKind::Dataset => "Logical dataset",
         AssetKind::View => "Analysis view",
         AssetKind::BusinessMetric => "Business metric",
+        AssetKind::Baseline => "Baseline",
         AssetKind::TechnicalMetric => "Technical metric",
     });
     schema

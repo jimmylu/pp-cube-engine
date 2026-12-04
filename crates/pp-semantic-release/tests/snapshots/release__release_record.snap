@@ -5,6 +5,12 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
 {
   "assets": [
     {
+      "digest": "sha256:e396102d360a69affd38c550c903e53337e07a279e27eb778bb980a05a1ecc8f",
+      "id": "finance_monthly_2026",
+      "kind": "baselines",
+      "version": 1
+    },
+    {
       "digest": "sha256:3a8d74290156aad50fc78407bec51c4d7e39cf7c2d554e007d62112db6c343f3",
       "id": "claim_payments",
       "kind": "datasets",
@@ -143,7 +149,7 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
       "version": 1
     },
     {
-      "digest": "sha256:64e44bc43ab98049e380290366c7a54c42dfaca84c7e431286868fa0e0de561d",
+      "digest": "sha256:3d2ffd11e25003228bc02d06ff3b2fdd5cc4b60e0b6339f3b1783de7a66fed5c",
       "id": "tm_indemnity_severity",
       "kind": "technical-metrics",
       "version": 1

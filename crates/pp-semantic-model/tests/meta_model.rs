@@ -1002,3 +1002,75 @@ fn a_filter_has_the_operators_of_the_kernel() {
     );
     assert_issue(&issues, "/numerator/filter/0/operator", "value");
 }
+
+// scenario: P1-META-015
+#[test]
+fn a_baseline_holds_expected_values_by_period_and_slice() {
+    let Asset::Baseline(baseline) = load_value(
+        AssetKind::Baseline,
+        &example(AssetKind::Baseline, "finance_monthly_2026"),
+    )
+    .unwrap() else {
+        panic!()
+    };
+    assert_eq!(baseline.metric, "indemnity_severity");
+    assert_eq!(
+        baseline.source,
+        "Finance monthly report, first quarter of 2026"
+    );
+    assert_eq!(baseline.rows.len(), 3);
+    assert_eq!(
+        (
+            baseline.rows[0].period.from.as_str(),
+            baseline.rows[0].period.to.as_str()
+        ),
+        ("2026-01-01", "2026-03-31")
+    );
+    assert_eq!(baseline.rows[0].slice["line_of_business"], "MOTOR");
+    assert_eq!(baseline.rows[1].value, 300.5);
+    assert_eq!(AssetKind::Baseline.directory(), "baselines");
+
+    let issues = issues_after(AssetKind::Baseline, "finance_monthly_2026", |document| {
+        document["rows"][0]["period"]["to"] = json!("2025-12-31");
+        document["rows"][1]["where"] = json!({ "line_of_business": "MOTOR" });
+        document["rows"][1]["period"] = json!({ "from": "2026-01-01", "to": "2025-12-31" });
+    });
+    assert_issue(&issues, "/rows/0/period/to", "period");
+    assert_issue(&issues, "/rows/1/period/to", "period");
+    assert_issue(&issues, "/rows/1", "unique");
+    assert_eq!(issues.len(), 3, "{issues:#?}");
+
+    let issues = issues_after(AssetKind::Baseline, "finance_monthly_2026", |document| {
+        document["rows"][0]["value"] = json!("2250");
+        document["rows"][0]["period"] = json!(["2026-01-01", "2026-03-31"]);
+        document["rows"][1]["where"] = json!({ "Line": "MOTOR", "line_of_business": ["MOTOR"] });
+        document["rows"][2]["period"]["from"] = json!("2026-1-1");
+        document["rows"][2]["tolerance"] = json!(0.1);
+        document["metric"] = json!("Indemnity severity");
+        document.as_object_mut().unwrap().remove("source");
+    });
+    assert_issue(&issues, "/rows/0/value", "type");
+    assert_issue(&issues, "/rows/0/period", "type");
+    assert_issue(&issues, "/rows/1/where/Line", "format");
+    assert_issue(&issues, "/rows/1/where/line_of_business", "type");
+    assert_issue(&issues, "/rows/2/period/from", "format");
+    assert_issue(&issues, "/rows/2/tolerance", "unknown_key");
+    assert_issue(&issues, "/metric", "format");
+    assert_issue(&issues, "", "required");
+    assert_eq!(issues.len(), 8, "{issues:#?}");
+
+    let issues = issues_after(AssetKind::Baseline, "finance_monthly_2026", |document| {
+        document["rows"] = json!([]);
+    });
+    assert_issue(&issues, "/rows", "min_items");
+
+    // What a technical metric names is an id, not a description.
+    let issues = issues_after(
+        AssetKind::TechnicalMetric,
+        "tm_indemnity_severity",
+        |document| {
+            document["baseline"]["source"] = json!("Finance monthly report");
+        },
+    );
+    assert_issue(&issues, "/baseline/source", "format");
+}

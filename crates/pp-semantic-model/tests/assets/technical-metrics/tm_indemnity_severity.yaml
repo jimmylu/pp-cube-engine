@@ -14,5 +14,5 @@ agg_time_dimension: paid_at
 profile: { grain: detail, freshness: daily, exactness: exact, role: primary }
 coverage: { from: 2024-01-01 }
 priority: 10
-baseline: { source: finance-monthly-report, tolerance: 0.005 }
+baseline: { source: finance_monthly_2026, tolerance: 0.005 }
 owner: claims-data

@@ -1,0 +1,14 @@
+id: finance_monthly_2026
+version: 1
+metric: indemnity_severity
+source: Finance monthly report, first quarter of 2026
+description: Copied from the published tables; one value a line of business, and one for all.
+rows:
+  - period: { from: 2026-01-01, to: 2026-03-31 }
+    where: { line_of_business: MOTOR }
+    value: 2250
+  - period: { from: 2026-01-01, to: 2026-03-31 }
+    where: { line_of_business: PROPERTY }
+    value: 300.5
+  - period: { from: 2026-01-01, to: 2026-03-31 }
+    value: 1875

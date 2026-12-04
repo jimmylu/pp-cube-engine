@@ -1,6 +1,6 @@
 # pp-semantic-model
 
-The meta-model of the semantic layer: what a dimension, a logical dataset, an analysis view, a business metric and a technical metric look like as documents. The design is [Semantic layer design](../../docs/design/semantic-layer.md), chapter 4.
+The meta-model of the semantic layer: what a dimension, a logical dataset, an analysis view, a business metric and a technical metric look like as documents. A sixth kind of document holds no definition: a baseline, the expected values that implementations are reconciled with. The design is [Semantic layer design](../../docs/design/semantic-layer.md), chapter 4.
 
 It does two things. It reads one document and says everything that is wrong with it, or returns it as a typed asset. And it takes loaded assets together and says what does not hold between them. It reads no file and no engine, so it runs anywhere.
 
@@ -35,6 +35,7 @@ An issue has a `path` (the keys from the top of the document), a `rule` (a stabl
 | `root`, `takes_nothing` | A path of a view that does not start at its root, or takes nothing in |
 | `expr`, `alias`, `unused` | An expression that is not arithmetic on names; a name in it that is no input; an input it does not use |
 | `deviation` | A `deviation` on the primary implementation, which is what the others deviate from |
+| `period` | A row of a baseline whose period ends before it starts |
 | `window`, `tolerance`, `coverage` | A cumulative metric without, or with two, windows; a tolerance on an exact implementation or none on an approximate one; a period that ends before it starts |
 
 The JSON Schema states the first three rows and nothing more: it allows exactly the structure loading allows, and a test compares the two on every example changed in every place. The rules below those rows relate one key to another and are the loader's alone.
@@ -71,6 +72,7 @@ A finding names its asset and carries an issue as above.
 | `no_primary`, `duplicate` | Several implementations and none primary; an alternative that computes what the primary computes, on the same data, with the same profile and coverage |
 | `undeclared_difference`, `no_difference` | An alternative that does not compute what the primary computes and does not say so in `deviation`, with the differences; a `deviation` where none is computed |
 | `same_name` | Two business metrics called the same |
+| `other_metric`, `coverage` | A technical metric names a baseline of another business metric; no value of its baseline lies within what it covers |
 
 ## What a technical metric computes
 
@@ -96,4 +98,4 @@ Whether the data agrees with what the assets say (a grain that is unique, a join
 
 ## Examples
 
-`tests/assets/` holds one directory a kind, as the asset repository will: `dimensions/`, `datasets/`, `views/`, `metrics/`, `technical-metrics/`. Every key the meta-model states is written in at least one of them; a test fails when a key is added without an example.
+`tests/assets/` holds one directory a kind, as the asset repository will: `dimensions/`, `datasets/`, `views/`, `metrics/`, `baselines/`, `technical-metrics/`. Every key the meta-model states is written in at least one of them; a test fails when a key is added without an example.

@@ -179,6 +179,30 @@ fn view() -> Shape {
     Shape::Object(fields)
 }
 
+fn baseline() -> Shape {
+    let mut fields = head();
+    fields.extend([
+        required("metric", name()),
+        required("source", Shape::Text),
+        optional("description", Shape::Text),
+        required(
+            "rows",
+            list_of_some(Shape::Object(vec![
+                required(
+                    "period",
+                    Shape::Object(vec![
+                        required("from", Shape::Format(Format::Date)),
+                        required("to", Shape::Format(Format::Date)),
+                    ]),
+                ),
+                optional("where", Shape::Map(Box::new(Shape::Text))),
+                required("value", Shape::Number { min: None }),
+            ])),
+        ),
+    ]);
+    Shape::Object(fields)
+}
+
 fn business_metric() -> Shape {
     let mut fields = head();
     fields.extend([
@@ -247,7 +271,7 @@ fn technical_metric() -> Shape {
         optional(
             "baseline",
             Shape::Object(vec![
-                required("source", Shape::Text),
+                required("source", name()),
                 required("tolerance", Shape::Number { min: Some(0.0) }),
             ]),
         ),
@@ -294,6 +318,7 @@ pub(crate) fn shape(kind: AssetKind) -> Shape {
         AssetKind::Dataset => dataset(),
         AssetKind::View => view(),
         AssetKind::BusinessMetric => business_metric(),
+        AssetKind::Baseline => baseline(),
         AssetKind::TechnicalMetric => technical_metric(),
     }
 }
