@@ -92,6 +92,34 @@ The owner bootstraps that identity once; it must not bypass main protection or a
 its own environment gate. Until provisioned, workflow publication is a reported blocker.
 No credentials or private endpoint names belong in the repository.
 
+## The gate needs an Actions policy
+
+The gate runs on `pull_request_target`, so that its definition comes from the base
+branch and a pull request cannot rewrite its own gate. Since 2026-12-02 GitHub blocks
+that event by default in public repositories: a default event policy applies wherever
+no Actions event policy of the repository's own does.
+
+**The repository therefore needs an Actions policy that allows `pull_request_target`
+for `.github/workflows/gate.yml`.** It is a repository setting (Settings, Actions,
+Policies), the owner's to create and to keep; an agent's token cannot change it and
+the local guard refuses the calls.
+
+Without it the gate looks like this, and nothing else says so:
+
+- every run of `gate` ends in `startup_failure` with no job and cannot be re-run;
+- a pull request has no `triage` and no `owner-approval` check, so the owner has
+  nothing to approve and the merge stays blocked;
+- every other workflow runs as usual, so the remaining checks are all green.
+
+This happened from 2026-12-03 to pull requests #118 to #120, which were marked Ready
+with green checks and could not be approved. Before marking a pull request Ready, look
+for `triage` among its checks: `gh pr checks <number>`. If it is missing, look at the
+last runs of the gate, `gh run list --workflow gate.yml --limit 5`, and stop: report
+it to the owner. Do not change the gate's trigger to get around it.
+
+Sources: [the default policy for `pull_request_target`](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target),
+[governing execution of workflows](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution).
+
 ## Verification and design sources
 
 `python3 -m unittest discover -s scripts/tests` runs offline controller regressions and
