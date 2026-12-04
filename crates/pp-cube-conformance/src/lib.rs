@@ -9,6 +9,7 @@ mod doris;
 mod druid;
 pub mod insurance;
 mod presto;
+pub mod semantic;
 
 use std::sync::Arc;
 
@@ -132,12 +133,23 @@ pub fn model_text() -> &'static str {
             (cubes.trim_start_matches("cubes:\n"), views)
         };
         let (retail, insurance) = (parts(MODEL), parts(INSURANCE_MODEL));
+        // The projection of the semantic assets, as two more lists of the
+        // same document. A projection that fails leaves the model without its
+        // part, and the cases on it fail to compile by name.
+        let projected = semantic::model_yaml().unwrap_or_default();
+        let indented: String = projected
+            .lines()
+            .map(|line| format!("  {line}\n"))
+            .collect();
+        let (cubes, views) = indented.split_once("  views:\n").unwrap_or((&indented, ""));
         format!(
-            "cubes:\n{}\n{}\nviews:\n{}{}",
+            "cubes:\n{}\n{}\n{}views:\n{}{}{}",
             retail.0.trim_end(),
             insurance.0.trim_end(),
+            cubes.trim_start_matches("  cubes:\n"),
             retail.1,
-            insurance.1
+            insurance.1,
+            views
         )
     });
     &TEXT

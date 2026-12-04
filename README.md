@@ -10,9 +10,9 @@ In development. Version 0.2.0 is prepared and not yet tagged. The B0 and B1
 baselines compile for Presto 0.296, Apache Doris 2.1.8 and Apache Druid 26.0:
 aggregates, joins, filters, multi-fact queries, rolling windows, period to
 date, time shifts, approximate distinct counts, declared granularities and
-views; ungrouped rows on Presto and Doris. Eighty-five shared cases, a
+views; ungrouped rows on Presto and Doris. Ninety-four shared cases, a
 property-insurance scenario among them, are executed on Presto and Doris, and
-eighty-two on Druid, for every relevant pull request. A gRPC service exposes
+ninety-one on Druid, for every relevant pull request. A gRPC service exposes
 Compile, ValidateModel and GetMeta
 ([crates/pp-cube-service](crates/pp-cube-service/README.md)), reads model
 versions from shared storage and runs as replicas. It has not yet been tested
@@ -20,8 +20,10 @@ in a real environment.
 Of the semantic layer above the kernel, the meta-model exists: five kinds of
 asset, the check of one document, its JSON Schema, and the check of assets
 taken together
-([crates/pp-semantic-model](crates/pp-semantic-model/README.md)). Nothing yet
-stores, releases or serves them.
+([crates/pp-semantic-model](crates/pp-semantic-model/README.md)); and their
+projection to the Cube model the kernel compiles
+([crates/pp-semantic-projection](crates/pp-semantic-projection/README.md)).
+Nothing yet stores, releases or serves them.
 Implemented behaviour is recorded in [openspec/specs](openspec/specs).
 
 Start with [the guide](docs/guide.md); latency figures are in [performance](docs/performance.md), and running it as replicas in [deploying and upgrading](docs/deployment.md). Callers start from [the Java client](clients/java) or [the Python client](clients/python), and [a runnable example](examples/insurance-analytics) with a back end in each. To test a deployment by hand against real engines, follow [the integration test guide](docs/integration-testing.zh-CN.md) (in Chinese) with [its kit](tools/integration-kit).

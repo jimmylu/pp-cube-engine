@@ -29,7 +29,7 @@ fn doris_manifest_is_stable_and_complete() {
             scenario("B0-DORIS-002"),
             scenario("B0-DORIS-011")
         ),
-        (85, 14, 70, 1)
+        (94, 14, 79, 1)
     );
     let mut names = std::collections::BTreeSet::new();
     for case in cases {
@@ -103,7 +103,7 @@ fn presto_shares_the_doris_cases_and_matches_its_goldens() {
         doris["cases"].as_array().unwrap(),
         presto["cases"].as_array().unwrap(),
     );
-    assert_eq!(presto_cases.len(), 85);
+    assert_eq!(presto_cases.len(), 94);
     assert_eq!(doris_cases.len(), presto_cases.len());
     // Same questions and the same answers on both engines; only SQL and fixtures differ.
     for (doris, presto) in doris_cases.iter().zip(presto_cases) {
@@ -266,7 +266,7 @@ fn druid_manifest_holds_the_cases_its_dialect_compiles_and_lists_the_rest() {
         .map(|c| c["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, compiled);
-    assert_eq!(names.len(), 82);
+    assert_eq!(names.len(), 91);
     assert!(support
         .iter()
         .all(|(_, outcome)| outcome == "compiled" || outcome.starts_with("unsupported: ")));
@@ -359,7 +359,7 @@ fn only_druid_cases_state_a_relation_to_cube_core_and_only_the_reviewed_ones() {
             || sql.contains("\"rolling_source\"");
         assert_eq!(differs, beyond, "{name}");
     }
-    assert_eq!(stated.len(), 3 + 24);
+    assert_eq!(stated.len(), 3 + 27);
     assert!(sources("presto")["cases"]
         .as_array()
         .unwrap()
@@ -393,21 +393,21 @@ fn the_design_states_the_figures_the_manifests_give() {
         let stated = |relation: &str| cases.iter().filter(|c| c["cube_core"] == relation).count();
         (cases.len(), stated("refuses"), stated("differs"))
     };
-    assert_eq!(count("presto"), (85, 0, 0));
-    assert_eq!(count("doris").0, 85);
+    assert_eq!(count("presto"), (94, 0, 0));
+    assert_eq!(count("doris").0, 94);
     let (druid, refuses, differs) = count("druid");
-    assert_eq!((druid, refuses, differs), (82, 3, 24));
-    assert_eq!(druid - refuses - differs, 55);
+    assert_eq!((druid, refuses, differs), (91, 3, 27));
+    assert_eq!(druid - refuses - differs, 61);
     let read = |name: &str| {
         let path = format!("{}/../../docs/design/{name}", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(path).unwrap()
     };
     let design = read("engine-design.md");
-    assert!(design.contains("Druid 26.0 executes eighty-two and refuses the other three"));
-    assert!(design.contains("On Druid fifty-five are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-four"));
+    assert!(design.contains("Druid 26.0 executes ninety-one and refuses the other three"));
+    assert!(design.contains("On Druid sixty-one are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-seven"));
     let kernel = read("engine-kernel.md");
-    assert!(kernel.contains("Presto 85 of 85, Doris 85 of 85, Druid 82 of 82"));
-    assert!(kernel.contains("fifty-five equal, three refused, twenty-four different"));
+    assert!(kernel.contains("Presto 94 of 94, Doris 94 of 94, Druid 91 of 91"));
+    assert!(kernel.contains("sixty-one equal, three refused, twenty-seven different"));
     // The semantic layer design keeps its order of work: existing data last.
     let layer = read("semantic-layer.md");
     let phases: Vec<usize> = ["| P1 ", "| P2 ", "| P3 ", "| P4 ", "| P5 Existing data"]
@@ -415,4 +415,71 @@ fn the_design_states_the_figures_the_manifests_give() {
         .map(|phase| layer.find(phase).unwrap_or_else(|| panic!("{phase}")))
         .collect();
     assert!(phases.windows(2).all(|pair| pair[0] < pair[1]));
+}
+
+/// The design is held to the workspace it describes: a crate added without a
+/// line in the kernel design's tree, or a section added to a document and
+/// not to its translation, fails here.
+#[test]
+fn the_design_names_every_crate_and_each_document_has_its_translation() {
+    let root = format!("{}/../..", env!("CARGO_MANIFEST_DIR"));
+    let read = |path: &str| {
+        std::fs::read_to_string(format!("{root}/{path}")).unwrap_or_else(|_| panic!("{path}"))
+    };
+    let kernel = read("docs/design/engine-kernel.md");
+    let tree = kernel
+        .split("```text")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .expect("the workspace tree of 5.3");
+    let mut crates: Vec<String> = std::fs::read_dir(format!("{root}/crates"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    crates.sort();
+    assert!(crates.len() >= 8, "{crates:?}");
+    for name in &crates {
+        assert!(
+            tree.contains(&format!("── {name} ")),
+            "`{name}` is not in the tree of 5.3"
+        );
+        // And in the table of dependencies under it.
+        assert!(
+            kernel.contains(&format!("| `{name}`")) || kernel.contains(&format!("`{name}` |")),
+            "{name}"
+        );
+    }
+    let listed = tree.lines().filter(|line| line.contains("── pp-")).count();
+    assert_eq!(
+        listed,
+        crates.len(),
+        "the tree lists a crate that is not there"
+    );
+
+    let headings = |text: &str| text.lines().filter(|line| line.starts_with('#')).count();
+    for name in ["engine-design", "engine-kernel", "semantic-layer"] {
+        let original = read(&format!("docs/design/{name}.md"));
+        let translation = read(&format!("docs/design/cn/{name}_cn.md"));
+        assert_eq!(headings(&translation), headings(&original), "{name}");
+        assert!(
+            translation.contains(&format!("(../{name}.md)")),
+            "{name}_cn.md says which document it translates"
+        );
+        // The same version in both.
+        let version = |text: &str| {
+            text.lines()
+                .find_map(|line| {
+                    let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+                    (cells.len() > 2 && (cells[1] == "Version" || cells[1] == "版本")).then(|| {
+                        cells[2]
+                            .chars()
+                            .take_while(|c| c.is_ascii_digit() || *c == '.')
+                            .collect::<String>()
+                    })
+                })
+                .unwrap_or_default()
+        };
+        assert!(!version(&original).is_empty(), "{name} states its version");
+        assert_eq!(version(&translation), version(&original), "{name}");
+    }
 }

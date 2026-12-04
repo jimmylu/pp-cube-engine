@@ -1322,6 +1322,8 @@ dependencies = [
  "insta",
  "pp-cube-compile",
  "pp-cube-model",
+ "pp-semantic-model",
+ "pp-semantic-projection",
  "serde_json",
 ]
 
@@ -1370,6 +1372,19 @@ version = "0.2.0"
 dependencies = [
  "pp-cube-model",
  "regex",
+ "serde",
+ "serde_json",
+ "serde_norway",
+]
+
+[[package]]
+name = "pp-semantic-projection"
+version = "0.2.0"
+dependencies = [
+ "insta",
+ "pp-cube-compile",
+ "pp-cube-model",
+ "pp-semantic-model",
  "serde",
  "serde_json",
  "serde_norway",

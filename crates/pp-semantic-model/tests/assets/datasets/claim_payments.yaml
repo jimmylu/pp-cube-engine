@@ -11,7 +11,7 @@ fields:
   - { name: payment_type, type: string, dimension: payment_type }
   - { name: paid_at, type: time, dimension: accounting_date, description: When the payment was booked. }
   - { name: paid_amount, type: number }
-  - { name: payee_id, expr: "COALESCE(payee_id, 0)", type: number }
+  - { name: payee_id, expr: "COALESCE({CUBE}.payee_id, 0)", type: number }
   - { name: is_reversed, type: boolean }
 measures:
   - { name: paid_total, agg: sum, expr: paid_amount, additivity: additive, unit: currency }

@@ -1,0 +1,321 @@
+---
+source: crates/pp-semantic-projection/tests/projection.rs
+expression: text
+---
+cubes:
+- name: claim_payments
+  sql: SELECT * FROM dw.ins_claim_payment WHERE is_reversed = FALSE AND paid_at IS NOT NULL
+  data_source: warehouse
+  description: One row a payment made on a claim.
+  public: false
+  joins:
+  - name: claims
+    relationship: many_to_one
+    sql: '{CUBE}.claim_id = {claims.claim_id}'
+  dimensions:
+  - name: payment_id
+    sql: '{CUBE}.payment_id'
+    type: number
+    primary_key: true
+  - name: claim_id
+    sql: '{CUBE}.claim_id'
+    type: number
+    primary_key: false
+  - name: payment_type
+    sql: '{CUBE}.payment_type'
+    type: string
+    primary_key: false
+  - name: paid_at
+    sql: '{CUBE}.paid_at'
+    type: time
+    primary_key: false
+    description: When the payment was booked.
+  - name: paid_amount
+    sql: '{CUBE}.paid_amount'
+    type: number
+    primary_key: false
+  - name: payee_id
+    sql: COALESCE({CUBE}.payee_id, 0)
+    type: number
+    primary_key: false
+  - name: is_reversed
+    sql: '{CUBE}.is_reversed'
+    type: boolean
+    primary_key: false
+  measures:
+  - name: paid_total
+    type: sum
+    sql: '{CUBE}.paid_amount'
+  - name: indemnity_paid
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{CUBE}.payment_type = ''INDEMNITY'''
+    description: Paid without claim expenses.
+  - name: payment_count
+    type: count
+  - name: payee_count
+    type: count_distinct
+    sql: COALESCE({CUBE}.payee_id, 0)
+  - name: payee_count_estimate
+    type: count_distinct_approx
+    sql: COALESCE({CUBE}.payee_id, 0)
+  - name: largest_payment
+    type: max
+    sql: '{CUBE}.paid_amount'
+  - name: smallest_payment
+    type: min
+    sql: '{CUBE}.paid_amount'
+  - name: average_payment
+    type: avg
+    sql: '{CUBE}.paid_amount'
+  - name: tm_expense_share__expenses_filtered
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{CUBE}.payment_type = ''EXPENSE'''
+  - name: tm_expense_share
+    type: number
+    sql: ({tm_expense_share__expenses_filtered} / NULLIF({paid_total}, 0))
+    meta:
+      business_metric: expense_share
+      technical_metric: tm_expense_share
+      version: 1
+  - name: tm_expenses_prior_year__filtered
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{CUBE}.payment_type = ''EXPENSE'''
+  - name: tm_expenses_prior_year
+    type: number
+    sql: '{tm_expenses_prior_year__filtered}'
+    meta:
+      business_metric: expenses_prior_year
+      technical_metric: tm_expenses_prior_year
+      version: 1
+    multi_stage: true
+    time_shift:
+    - time_dimension: paid_at
+      interval: 1 year
+      type: prior
+  - name: tm_indemnity_severity__numerator_filtered
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{CUBE}.payment_type = ''INDEMNITY'''
+  - name: tm_indemnity_severity
+    type: number
+    sql: '{tm_indemnity_severity__numerator_filtered} / NULLIF({claims.claim_count}, 0)'
+    title: Indemnity severity, from payments
+    description: The filter is stated here; the measure does not carry it.
+    meta:
+      business_metric: indemnity_severity
+      technical_metric: tm_indemnity_severity
+      version: 2
+  - name: tm_indemnity_severity_prior_year__indemnity_filtered
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{CUBE}.payment_type = ''INDEMNITY'''
+  - name: tm_indemnity_severity_prior_year__indemnity_shifted
+    type: number
+    sql: '{tm_indemnity_severity_prior_year__indemnity_filtered}'
+    multi_stage: true
+    time_shift:
+    - time_dimension: paid_at
+      interval: 1 year
+      type: prior
+  - name: tm_indemnity_severity_prior_year__claims_shifted
+    type: number
+    sql: '{claims.tm_indemnity_severity_prior_year__claims_filtered}'
+    multi_stage: true
+    time_shift:
+    - time_dimension: paid_at
+      interval: 1 year
+      type: prior
+  - name: tm_indemnity_severity_prior_year
+    type: number
+    sql: '{tm_indemnity_severity_prior_year__indemnity_shifted} / NULLIF({tm_indemnity_severity_prior_year__claims_shifted}, 0)'
+    meta:
+      business_metric: indemnity_severity_prior_year
+      technical_metric: tm_indemnity_severity_prior_year
+      version: 1
+    multi_stage: true
+  - name: tm_paid_growth_annual__paid_prior_shifted
+    type: number
+    sql: '{paid_total}'
+    multi_stage: true
+    time_shift:
+    - time_dimension: paid_at
+      interval: 1 year
+      type: prior
+  - name: tm_paid_growth_annual
+    type: number
+    sql: ((({paid_total} - {tm_paid_growth_annual__paid_prior_shifted}) / NULLIF({tm_paid_growth_annual__paid_prior_shifted}, 0)) * 100)
+    meta:
+      business_metric: paid_growth_annual
+      technical_metric: tm_paid_growth_annual
+      version: 1
+    multi_stage: true
+  - name: tm_paid_total
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    meta:
+      business_metric: paid_total
+      technical_metric: tm_paid_total
+      version: 1
+  - name: tm_paid_total_fast
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    meta:
+      business_metric: paid_total
+      technical_metric: tm_paid_total_fast
+      version: 1
+  - name: tm_paid_trailing_year
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    meta:
+      business_metric: paid_trailing_year
+      technical_metric: tm_paid_trailing_year
+      version: 1
+    rolling_window:
+      trailing: 12 month
+  - name: tm_paid_year_to_date
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    meta:
+      business_metric: paid_year_to_date
+      technical_metric: tm_paid_year_to_date
+      version: 1
+    rolling_window:
+      type: to_date
+      granularity: year
+  - name: tm_paid_per_claim
+    type: number
+    sql: ({tm_paid_total} / NULLIF({claims.claim_count}, 0))
+    description: Built on another technical metric, so that paid is stated once.
+    meta:
+      business_metric: paid_per_claim
+      technical_metric: tm_paid_per_claim
+      version: 1
+- name: claim_reserves
+  sql_table: dw.ins_claim_reserve
+  data_source: warehouse
+  public: false
+  dimensions:
+  - name: claim_id
+    sql: '{CUBE}.claim_id'
+    type: number
+    primary_key: true
+  - name: as_of
+    sql: '{CUBE}.as_of'
+    type: time
+    primary_key: true
+  - name: outstanding
+    sql: '{CUBE}.outstanding'
+    type: number
+    primary_key: false
+  measures:
+  - name: outstanding_total
+    type: sum
+    sql: '{CUBE}.outstanding'
+- name: claims
+  sql_table: dw.ins_claim
+  data_source: warehouse
+  public: false
+  joins:
+  - name: policies
+    relationship: many_to_one
+    sql: '{CUBE}.policy_id = {policies.policy_id}'
+  dimensions:
+  - name: claim_id
+    sql: '{CUBE}.claim_id'
+    type: number
+    primary_key: true
+  - name: policy_id
+    sql: '{CUBE}.policy_id'
+    type: number
+    primary_key: false
+  - name: cause_cd
+    sql: '{CUBE}.cause_cd'
+    type: string
+    primary_key: false
+  - name: reported_at
+    sql: '{CUBE}.reported_at'
+    type: time
+    primary_key: false
+  measures:
+  - name: claim_count
+    type: count
+  - name: tm_indemnity_severity_prior_year__claims_filtered
+    type: count
+    filters:
+    - sql: '{CUBE}.cause_cd IS NOT NULL'
+    - sql: ({CUBE}.cause_cd <> 'UNKNOWN' OR {CUBE}.cause_cd IS NULL)
+- name: policies
+  sql_table: dw.ins_policy
+  data_source: warehouse
+  public: false
+  joins:
+  - name: products
+    relationship: many_to_one
+    sql: '{CUBE}.product_cd = {products.product_cd}'
+  dimensions:
+  - name: policy_id
+    sql: '{CUBE}.policy_id'
+    type: number
+    primary_key: true
+  - name: product_cd
+    sql: '{CUBE}.product_cd'
+    type: string
+    primary_key: false
+  - name: region_cd
+    sql: '{CUBE}.region_cd'
+    type: string
+    primary_key: false
+- name: products
+  sql_table: dw.ins_product
+  data_source: warehouse
+  public: false
+  dimensions:
+  - name: product_cd
+    sql: '{CUBE}.product_cd'
+    type: string
+    primary_key: true
+  - name: line_of_business
+    sql: '{CUBE}.line_of_business'
+    type: string
+    primary_key: false
+views:
+- name: claims_overview
+  cubes:
+  - join_path: claim_payments
+    includes:
+    - paid_total
+    - indemnity_paid
+    - payment_count
+    - paid_at
+    - payment_type
+    - tm_expense_share
+    - tm_expenses_prior_year
+    - tm_indemnity_severity
+    - tm_indemnity_severity_prior_year
+    - tm_paid_growth_annual
+    - tm_paid_total
+    - tm_paid_total_fast
+    - tm_paid_trailing_year
+    - tm_paid_year_to_date
+    - tm_paid_per_claim
+  - join_path: claim_payments.claims
+    includes:
+    - claim_count
+    - cause_cd
+    - reported_at
+  - join_path: claim_payments.claims.policies
+    includes:
+    - region_cd
+  - join_path: claim_payments.claims.policies.products
+    includes:
+    - line_of_business
+  title: Claims overview
+  description: What claims analysts query; payments with their claim.

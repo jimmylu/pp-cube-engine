@@ -114,7 +114,7 @@ fn dataset() -> Shape {
                         "avg",
                     ]),
                 ),
-                optional("expr", Shape::Text),
+                optional("expr", name()),
                 required(
                     "additivity",
                     Shape::OneOf(&["additive", "semi_additive", "non_additive"]),

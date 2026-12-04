@@ -1,0 +1,13 @@
+id: paid_claims
+version: 1
+name: Paid claims
+root: payment_rows
+paths:
+  - path: payment_rows
+    measures: [paid]
+    fields: [paid_at, payment_type]
+  - path: payment_rows.claim_rows
+    measures: [claim_count]
+    fields: [cause_cd]
+  - path: payment_rows.claim_rows.policy_rows.product_rows
+    fields: [line_of_business]

@@ -520,7 +520,8 @@ fn a_dataset_is_consistent_in_itself() {
         document["grain"] = json!(["payment_no"]);
         document["fields"][1]["name"] = json!("payment_id");
         document["measures"][2]["name"] = json!("paid_at");
-        document["measures"][2]["expr"] = json!("1");
+        document["measures"][2]["expr"] = json!("paid_amount");
+        document["measures"][4]["expr"] = json!("payee");
         document["measures"][0]
             .as_object_mut()
             .unwrap()
@@ -545,6 +546,7 @@ fn a_dataset_is_consistent_in_itself() {
     assert_issue(&issues, "/measures/2/name", "unique");
     assert_issue(&issues, "/measures/2/expr", "measure_expr");
     assert_issue(&issues, "/measures/0", "measure_expr");
+    assert_issue(&issues, "/measures/4/expr", "reference");
     assert_issue(&issues, "/measures/1/filters/0/field", "reference");
     assert_issue(&issues, "/measures/3/additivity", "additivity");
     assert_issue(&issues, "/measures/5/additivity", "additivity");
@@ -555,7 +557,7 @@ fn a_dataset_is_consistent_in_itself() {
     assert_issue(&issues, "/mandatory_filters/1/values", "filter_values");
     // The join key `claim_id` went with the renamed field.
     assert_issue(&issues, "/joins/0/on/0/field", "reference");
-    assert_eq!(issues.len(), 13, "{issues:#?}");
+    assert_eq!(issues.len(), 14, "{issues:#?}");
 
     let issues = issues_after(AssetKind::Dataset, "claims", |document| {
         document["joins"][0]["relationship"] = json!("one_to_many");

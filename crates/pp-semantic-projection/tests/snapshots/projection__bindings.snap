@@ -1,0 +1,285 @@
+---
+source: crates/pp-semantic-projection/tests/projection.rs
+expression: "serde_json::to_string_pretty(bindings).unwrap()"
+---
+{
+  "schema": 1,
+  "metrics": {
+    "expense_share": {
+      "version": 1,
+      "name": "Expense share",
+      "implementations": [
+        {
+          "technical_metric": "tm_expense_share",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_expense_share",
+          "time": "claims_overview.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0
+        }
+      ]
+    },
+    "expenses_prior_year": {
+      "version": 1,
+      "name": "Claim expenses, prior year",
+      "implementations": [
+        {
+          "technical_metric": "tm_expenses_prior_year",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_expenses_prior_year",
+          "time": "claims_overview.paid_at",
+          "time_required": true,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0
+        }
+      ]
+    },
+    "indemnity_severity": {
+      "version": 2,
+      "name": "Indemnity severity",
+      "unit": "currency",
+      "precision": 2,
+      "implementations": [
+        {
+          "technical_metric": "tm_indemnity_severity",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_indemnity_severity",
+          "time": "claims_overview.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 10,
+          "from": "2024-01-01"
+        }
+      ]
+    },
+    "indemnity_severity_prior_year": {
+      "version": 1,
+      "name": "Indemnity severity, prior year",
+      "implementations": [
+        {
+          "technical_metric": "tm_indemnity_severity_prior_year",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_indemnity_severity_prior_year",
+          "time": "claims_overview.paid_at",
+          "time_required": true,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0
+        }
+      ]
+    },
+    "paid_growth_annual": {
+      "version": 1,
+      "name": "Paid, growth on the year before",
+      "implementations": [
+        {
+          "technical_metric": "tm_paid_growth_annual",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_paid_growth_annual",
+          "time": "claims_overview.paid_at",
+          "time_required": true,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0
+        }
+      ]
+    },
+    "paid_per_claim": {
+      "version": 1,
+      "name": "Paid per claim",
+      "implementations": [
+        {
+          "technical_metric": "tm_paid_per_claim",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_paid_per_claim",
+          "time": "claims_overview.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0
+        }
+      ]
+    },
+    "paid_total": {
+      "version": 1,
+      "name": "Paid",
+      "implementations": [
+        {
+          "technical_metric": "tm_paid_total",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_paid_total",
+          "time": "claims_overview.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0
+        },
+        {
+          "technical_metric": "tm_paid_total_fast",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_paid_total_fast",
+          "time": "claims_overview.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "aggregated",
+          "freshness": "realtime",
+          "exactness": "approximate",
+          "tolerance": 0.01,
+          "role": "alternative",
+          "priority": -5,
+          "from": "2025-01-01",
+          "to": "2026-12-31",
+          "scope": {
+            "line_of_business": [
+              "MOTOR",
+              "PROPERTY"
+            ]
+          }
+        }
+      ]
+    },
+    "paid_trailing_year": {
+      "version": 1,
+      "name": "Paid, trailing year",
+      "implementations": [
+        {
+          "technical_metric": "tm_paid_trailing_year",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_paid_trailing_year",
+          "time": "claims_overview.paid_at",
+          "time_required": true,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "deprecated",
+          "priority": 0
+        }
+      ]
+    },
+    "paid_year_to_date": {
+      "version": 1,
+      "name": "Paid, year to date",
+      "implementations": [
+        {
+          "technical_metric": "tm_paid_year_to_date",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_paid_year_to_date",
+          "time": "claims_overview.paid_at",
+          "time_required": true,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "intraday",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+id: paid_prior_year
+version: 1
+name: Paid losses, prior year
+definition: Paid losses of the same period a year earlier.
+owner: claims-analytics

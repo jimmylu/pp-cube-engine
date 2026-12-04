@@ -124,6 +124,26 @@ impl Catalogue {
         self.technical_metrics.get(id)
     }
 
+    /// Every dataset, by id.
+    pub fn datasets(&self) -> impl Iterator<Item = &Dataset> {
+        self.datasets.values()
+    }
+
+    /// Every view, by id.
+    pub fn views(&self) -> impl Iterator<Item = &AnalysisView> {
+        self.views.values()
+    }
+
+    /// Every business metric, by id.
+    pub fn business_metrics(&self) -> impl Iterator<Item = &BusinessMetric> {
+        self.business_metrics.values()
+    }
+
+    /// Every technical metric, by id.
+    pub fn technical_metrics(&self) -> impl Iterator<Item = &TechnicalMetric> {
+        self.technical_metrics.values()
+    }
+
     /// The technical metrics that implement the business metric `id`, by id.
     pub fn implementations(&self, id: &str) -> Vec<&TechnicalMetric> {
         self.technical_metrics
