@@ -2,9 +2,9 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.7, public edition |
+| Version | 0.8, public edition |
 | Date | 2026-12-03 |
-| Status | Scope decided by the owner on 2026-12-01; nothing in this document is implemented unless chapter 9 says so |
+| Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
 | Companion documents | [Engine design](engine-design.md) and [Engine kernel design](engine-kernel.md), which describe the compile kernel this layer is built around |
 
@@ -85,7 +85,7 @@ Inside it, a caller cannot change what a metric means: the time member is fixed 
 
 ## 3 Product structure
 
-Three planes, five kinds of asset.
+Three planes, five kinds of asset. The planes are how the product divides; 8.1 lists the components that carry them, and 8.3 how they are deployed.
 
 | Plane | Does | Reads | Writes |
 | --- | --- | --- | --- |
@@ -100,7 +100,7 @@ Dependencies run one way: the service reads released assets; assets change only 
 | Step | Defines | Must pass | Responsible | An agent may |
 | --- | --- | --- | --- | --- |
 | 1 Physical metadata | Tables, columns, keys; profiles: row counts, null rates, cardinality | Connection and permission; sensitivity classes | Data engineer | Read and summarize |
-| 2 Dimension | Entity or categorical; attributes, hierarchy, references between dimensions | Complete value list; hierarchy cardinality holds | Business owner approves | Propose candidates with sources |
+| 2 Dimension | Categorical, entity or time; its values listed or governed as master data; attributes; a parent for a hierarchy | Complete value list; hierarchy cardinality holds | Business owner approves | Propose candidates with sources |
 | 3 Logical dataset | Grain and unique key; measures with aggregation and additivity; mapping of fields to dimensions; joins with cardinality; mandatory filters | Key unique in the data; cardinality holds; compiles and dry-runs | Data engineer | Draft from structure and profile; repair from errors |
 | 4 Analysis view | A root dataset; the join paths taken from it; the measures and fields taken along each path; the dimension each field stands for | Every path exists; a dimension is reached by one path only | Data engineer | Draft from the datasets and their joins |
 | 5 Business metric | A dictionary entry: name, definition and formula in words, unit and precision, owner, synonyms; no physical source and nothing to parse | Complete; a reviewer finds no duplicate | Business owner approves | Draft from documents and existing reports; point out entries that look alike |
@@ -116,7 +116,7 @@ Two layers. The business layer says what a thing is and how it is calculated. Th
 
 | Asset | Layer | Content | References |
 | --- | --- | --- | --- |
-| Dimension | Business | Type, attributes, hierarchy, time basis | Master data or a value list |
+| Dimension | Business | Type (categorical, entity, time), data type, values or master data, attributes, parent | Another dimension as parent |
 | Business metric | Business | A dictionary entry: definition and formula in words, unit, owner | Nothing |
 | Logical dataset | Data | Grain, measures, field mapping, joins, mandatory filters, query limits | Dimensions |
 | Analysis view | Data | A root dataset, join paths, the measures and fields taken along each, the dimension each field stands for | Datasets, dimensions |
@@ -219,8 +219,8 @@ At release, the data layer is projected to the Cube model the kernel compiles. T
 | Semantic asset | Cube model |
 | --- | --- |
 | Logical dataset | A cube: `sql_table`, `data_source`, `joins`; not offered to callers of the metric service |
-| Measure | `measures`: `type`, `sql`, `filters`, `rolling_window` |
-| Field mapping | `dimensions`: `sql`, `type`, `granularities` |
+| Measure | `measures`: `type`, `sql` (that of the field it aggregates), `filters` |
+| Field | `dimensions`: `sql`, `type`; a field of the grain is a primary key. The dimension a field stands for is not in the Cube model: it is in the binding file |
 | Mandatory filter | The cube's `sql`: the cube selects from its table with the filter, so no query on it, whatever asks, reads a row the filter excludes |
 | Analysis view | A view: one `join_path` and its `includes` for each path |
 | An input with a `filter` | A generated measure with `filters`, in the cube that owns the measure: the measure's type and SQL, and the filter |
@@ -288,7 +288,7 @@ Two consequences of using views as Cube means them:
 
 - **The authority is one field:** `implements` in the technical metric. The direction is technical to business, many to one. A business metric does not list its implementations.
 - **The index database** answers the reverse question: the implementations of a business metric, their coverage and state. It can be rebuilt.
-- **The snapshot** carries a binding file, `bindings.json`, generated beside the Cube model. The kernel does not read it; the metric service does. For each business metric it lists its technical metrics, and for each of them: the views; the measure member, or the inputs with their members and the expression; the member of each dimension in each view; the time member; the profile and the effective definition (4.5); coverage, data source and priority; whether a query on it needs a period. Implementations are listed larger priority first. A Cube view cannot rename a member to a dimension's identifier, which is why the correspondence is written here.
+- **The snapshot** carries a binding file, `bindings.json`, generated beside the Cube model. The kernel does not read it; the metric service does. For each business metric it lists its technical metrics, and for each of them, as built: the view; the measure member; the member that stands for each dimension; the time member and whether a query needs a period; the data source; the profile, the coverage and the priority. The business metric's name, unit and precision are carried for display. Designed and not in the file yet: several views with the inputs and the expression, for a metric the service evaluates, and the effective definition (4.5). The file exists as a value the projection returns; nothing writes `bindings.json` to a store yet. Implementations are listed larger priority first. A Cube view cannot rename a member to a dimension's identifier, which is why the correspondence is written here.
 - **Trace:** every generated measure carries `meta` with the technical metric, the business metric and its version, so compiled SQL leads back to a definition.
 - **Versions:** a technical metric pins the version of the business metric it implements. A new version of the business metric marks its technical metrics for review; admission refuses one that implements a version not released.
 
@@ -306,7 +306,8 @@ Neither Cube nor dbt has this as a concept. In dbt a metric has one definition, 
 | `freshness` | `realtime`, `intraday`, `daily` |
 | `exactness` | `exact`, `approximate` with a tolerance |
 | `role` | `primary` (at most one for a version of a business metric), `alternative`, `deprecated` |
-| `coverage`, `priority` | A period and a scope by dimension values; an integer |
+
+Beside the profile, as keys of the technical metric: `coverage`, a period and a scope by dimension values, and `priority`, an integer; the larger is served first.
 
 Derived at release and not written: the engine and data source, the views and datasets, the supported dimensions, and how it is evaluated (one measure in the engine, or by the service).
 
@@ -389,7 +390,7 @@ To callers, each asset has one definition in effect. A snapshot number is intern
 
 | # | Step | Does |
 | --- | --- | --- |
-| 1 | Entry | gRPC, HTTP, client libraries; converts transport only |
+| 1 | Entry | gRPC and client libraries, which exist for compilation; HTTP if a caller needs it. Converts transport only |
 | 2 | Identity and permission | Verifies the asker's credential; obtains usage permissions and row-level scope |
 | 3 | Check the query | Identifiers to current definitions; an invalid query gets a structured reason |
 | 4 | Plan | From the binding file, keeps the technical metrics whose coverage, dimensions and profile meet the request and the asker's permissions, and takes the first by priority; checks additivity, cardinality and time alignment; writes the Cube query on the view |
@@ -397,7 +398,7 @@ To callers, each asset has one definition in effect. A snapshot number is intern
 | 6 | Push down | Engine adapter: binds parameters, applies session properties, quotas, cancellation |
 | 7 | Result and basis | Evaluates the expression of a metric on several views; output limits; status; a number is returned only after its basis is recorded: the implementation chosen, why, and the snapshot |
 
-Step 5 is the project as it stands today. There is no step that understands a phrase, and no generative model in the chain.
+Step 5 exists, with its service, and is what runs today; of the other steps only pieces exist as libraries (chapter 9). There is no step that understands a phrase, and no generative model in the chain.
 
 ### 7.2 Services
 
@@ -434,16 +435,16 @@ Explicit denial wins, layers intersect, and what cannot be decided is refused. P
 
 ### 8.1 Components
 
-One Rust workspace. Existing crates are kept as they are; new crates depend on each other through contract types only, and on the kernel in one direction. Names of new components are proposals.
+One Rust workspace. Existing crates are kept as they are; new crates depend on each other through contract types only, and on the kernel in one direction: `pp-semantic-model` on `pp-cube-model` for the filter operators, `pp-semantic-projection` on both. No crate of the kernel and not the service depends on a semantic crate. The crates named are real; a component without a crate name is not built, and its name is a proposal.
 
 | Plane | Components | State |
 | --- | --- | --- |
-| Entry | Service API (authoring, release, serving); authoring tools over MCP; client libraries; in-browser validation | Client libraries exist; the rest is new |
+| Entry | Service API (authoring, release, serving); authoring tools over MCP; client libraries; in-browser validation | The compile service `pp-cube-service` (gRPC: compile, validate a model, metadata, model versions) and the Java and Python clients exist; the rest is new |
 | Authoring | Meta-model and schema generation; three-tier validator; change units, difference, impact; metadata and profile reading | The meta-model, its JSON Schema and tiers 1 and 2 exist as `pp-semantic-model`; the rest is new |
-| Release | Admission and evaluation; snapshot; projection to the Cube model and to the context service | Projection to the Cube model and the binding file exist as `pp-semantic-projection`; the snapshot store exists as the model store; the rest is new |
-| Serving | Query check and planning; permission enforcement; engine adapters; execution basis | New |
-| Compile kernel | `pp-cube-compile`, `pp-cube-adapter`, `pp-cube-dialect`, `pp-cube-model` | Exists |
-| Verification | Conformance cases, engine tiers, integration kit, the pinned upstream planner | Exists |
+| Release | Admission and evaluation; snapshot; projection to the Cube model and to the context service | Projection to the Cube model and the binding file exist as `pp-semantic-projection`; the model store exists for the Cube model alone (8.2); publishing, listing and retiring model versions through the compile service is today's release mechanism; the rest is new |
+| Serving | Query check and planning; permission enforcement; engine adapters; execution basis | New. The example's back ends and the integration kit show the chain end to end by hand: compile, execute, row-level filters |
+| Compile kernel | `pp-cube-compile`, `pp-cube-adapter`, `pp-cube-dialect`, `pp-cube-model`; hosted by `pp-cube-service` | Exists |
+| Verification | Conformance cases (`pp-cube-conformance`), engine tiers, comparison with Cube Core, integration kit | Exists; the cases include a projected model |
 
 ### 8.2 Storage
 
@@ -452,6 +453,10 @@ One Rust workspace. Existing crates are kept as they are; new crates depend on e
 | Asset repository (object storage) | Asset files and release snapshots (definitions, Cube model, binding file), immutable by version | **Authoritative** |
 | Index database | Indexes, drafts, change units, approval and release records, other information about assets | Derived or working state |
 | Execution records (append-only) | The basis of every execution | Authoritative for what was executed |
+
+The model store that exists holds one thing: versions of a Cube model, as `<business line>/models/<version>/` with `manifest.json`, `cubes/` and `views/`. It refuses a version directory with any other file, so a snapshot as chapter 6 defines it (definitions, Cube model, binding file, digest) cannot be put into a version directory as it is. The store reserves the names beside `models` for other kinds of asset. Where the definitions and the binding file of a snapshot go, beside `models` or by widening what a version admits, is decided with the asset repository (chapter 11).
+
+The two semantic crates read no file: an asset is given to them as text, and a projection is returned as a value. Reading assets from the repository and writing a snapshot are not built.
 
 ### 8.3 Deployment
 
@@ -469,7 +474,7 @@ A failure of authoring or release does not affect queries on what is already rel
 | Phase | Content | Done when |
 | --- | --- | --- |
 | P0, exists | Compile kernel for the B0 and B1 baselines on three engines; model store on a directory or an S3-protocol bucket; three-replica deployment; release with a signed image; Java and Python clients with a runnable example; an integration test kit | — |
-| P1 Contract and authoring by people | Meta-model and JSON Schema; three-tier validator, also as WebAssembly; asset repository, index database and change units; projection to the Cube model and the binding file, with golden cases for each row of the table in 4.3 and for the two questions not yet asked there; the effective definition; command line and a minimal workbench | A person can define the five kinds of asset in the project and pass validation |
+| P1 Contract and authoring by people | Meta-model and JSON Schema; three-tier validator, also as WebAssembly; asset repository, index database and change units; projection to the Cube model and the binding file, with golden and executed cases for the table in 4.3; the effective definition; command line and a minimal workbench | A person can define the five kinds of asset in the project and pass validation |
 | P2 Release and metric service | Admission, snapshots, switching and rollback; query check, implementation choice and available dimensions; permission enforcement and engine execution; execution basis; projection to the context service; service interfaces | Define, release and compute close within the project |
 | P3 Authoring with agents | Authoring tools and context reading; the draft-and-repair loop with evidence; automated reconciliation and data checks; release evaluations; measures such as acceptance rate | A change unit submitted by an agent can be reviewed as it is |
 | P4 Governance and optimization | Periodic review and impact analysis; pre-computation and acceleration; controlled capabilities opened one by one; executed-SQL performance against Cube Core; capacity and load | Improvement from operating data |
@@ -514,3 +519,5 @@ Decided by the owner on 2026-12-02:
 | 5 | How the inputs of a technical metric on several views are obtained: one query on the cubes behind the views, which the kernel merges by fact, or one query a view, merged by the service; and which time member aligns two facts |
 | 6 | Whether the baseline should admit a join from a dimension's dataset to a fact, which would let one view reach two facts and such a metric be one measure |
 | 7 | Whether a filter on a calculated input is pushed down into the measures the calculation uses, or stays refused as it is now |
+| 8 | Where the definitions and the binding file of a snapshot are stored, given that a model version admits only the Cube model's files (8.2) |
+| 9 | Whether a derived metric may say that an input without rows counts as zero; today a missing input gives no value |

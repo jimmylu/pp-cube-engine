@@ -1,6 +1,14 @@
 # Engine kernel design
 
-Continuation of [Engine design](engine-design.md), public edition 0.5. The layer around the kernel is described in [Semantic layer design](semantic-layer.md).
+| Item | Value |
+| --- | --- |
+| Version | 0.6, public edition |
+| Date | 2026-12-03 |
+| Status | Describes the kernel as built. Where it speaks of the rest of the semantic layer, it says what is designed and what exists |
+
+Continuation of [Engine design](engine-design.md), whose chapters 0 to 4 come first; section numbers below 5 are in that document. The layer around the kernel is described in [Semantic layer design](semantic-layer.md).
+
+**What changed in 0.6**: the document is brought back to the code. The listing of the facade (6.4) is the code's; the thread model (6.5) no longer describes a per-thread cache that was planned and never built; the structure (5.1, 5.3) shows the eight crates and their real dependencies; the service (6.8) is described by its parts; and wherever the metric service or an execution component was written as if it existed, it now says designed.
 
 ## 5 Overall design of the kernel
 
@@ -8,37 +16,55 @@ Continuation of [Engine design](engine-design.md), public edition 0.5. The layer
 
 ```mermaid
 flowchart TB
-  J["The rest of the semantic layer (same project)<br/>authoring · release and projection · permissions · planning · execution"]
+  CL["Callers today<br/>Java and Python clients · the example · the integration kit"]
+  SL["Metric service and execution (designed, not built)"]
 
-  subgraph K["Compile kernel (Rust)"]
-    S["pp-cube-service<br/>gRPC: Compile · ValidateModel · GetMeta · model versions"]
-    C["pp-cube-compile<br/>facade: compile(model, query, ctx)"]
-    A["pp-cube-adapter<br/>implements the interfaces the planner requires"]
+  subgraph H["Service host"]
+    S["pp-cube-service<br/>gRPC: Compile · ValidateModel · GetMeta · model versions<br/>model store · worker pool · telemetry"]
+  end
+
+  subgraph K["Compile kernel: a pure function"]
+    C["pp-cube-compile<br/>facade: compile(model, query, context)"]
+    A["pp-cube-adapter<br/>drives the planner through its bridge interfaces"]
     M["pp-cube-model<br/>contract types · loading · validation"]
     D["pp-cube-dialect<br/>dialect templates and functions"]
     U["cubesqlplanner (upstream, unmodified)<br/>semantic planning · SQL generation"]
   end
 
+  subgraph L["Semantic layer, as far as built: libraries"]
+    SM["pp-semantic-model<br/>meta-model · tiers 1 and 2 of validation"]
+    SP["pp-semantic-projection<br/>assets to a Cube model and a binding file"]
+  end
+
+  V["pp-cube-conformance<br/>execution cases and manifests"]
   CC["Cube Core (test environments only, for comparison)"]
   OLAP[("Presto · Druid · Doris")]
 
-  J -->|"model bundle · query · context"| S
+  CL -->|"model version · query · context"| S
+  SL -.->|"designed"| S
   S --> C
+  S --> M
   C --> A
+  C --> D
   C --> M
   A --> M
   A --> D
-  A -->|"implements traits"| U
-  C -->|"calls"| U
-  S -->|"SQL · parameters"| J
-  J -->|"pushes down"| OLAP
-  M -.->|"the same model"| CC
+  A -->|"implements and calls"| U
+  SM --> M
+  SP --> SM
+  SP --> M
+  V --> C
+  V --> SP
+  CL -->|"execute the SQL themselves"| OLAP
+  V -.->|"the same model and query, by the engine checks"| CC
 ```
+
+A request names a model version; the model itself reaches the service from a store, a file given at start, or `PublishModel`. Only `pp-cube-adapter` touches the planner. No kernel crate and not the service depends on a semantic crate.
 
 ### 5.2 Three principles
 
 - **Upstream code is not changed.** `cubesqlplanner` comes in as a git submodule pinned to a commit; this project's code lives in the adapter layer and above. A needed change is first attempted in the adapter; when upstream really must change, the change is submitted upstream, and no local patch is kept.
-- **The kernel is a pure function.** No IO, no credentials, no session state. The same model bundle, query and context give the same result. This still holds now that execution is in the project: execution is in the semantic layer's execution component, not in the kernel.
+- **The kernel is a pure function.** No IO, no credentials, no session state. The same model, query and context give the same result. This is said of `pp-cube-compile` and what it depends on. The service that hosts it reads model versions, holds tokens and a certificate and keeps the loaded versions; it is the host, not part of the function. Execution is designed to be the semantic layer's and is not built; until it is, a caller executes the SQL.
 - **Dependencies point one way.** The rest of the semantic layer depends on the kernel; the kernel depends on none of it. Moving the upstream pin or changing a dialect must not require a change to authoring, release or execution.
 
 ### 5.3 Workspace
@@ -47,32 +73,50 @@ flowchart TB
 pp-cube-engine/
 ├── vendor/cube/                 upstream repository (git submodule, pinned, read-only)
 ├── crates/
-│   ├── pp-cube-model            contract types, YAML/JSON loading, baseline validation
-│   ├── pp-cube-adapter          implements cubesqlplanner's bridge interfaces
-│   ├── pp-cube-dialect          templates and functions for presto · doris · druid
-│   ├── pp-cube-compile          the facade and the per-thread context cache
-│   ├── pp-cube-service          the gRPC service and process entry point; the model store
-│   └── pp-cube-conformance      shared execution cases, comparison with Cube Core, a domain scenario
+│   ├── pp-cube-model            contract types, YAML/JSON loading, validation, model versions as bundles
+│   ├── pp-cube-dialect          templates and functions for presto · doris · druid; knows nothing of the planner
+│   ├── pp-cube-adapter          implements cubesqlplanner's bridge interfaces and drives it
+│   ├── pp-cube-compile          the facade: compile, a prepared model, the fingerprint
+│   ├── pp-cube-service          the gRPC service and process entry point; model store, worker pool, telemetry
+│   ├── pp-cube-conformance      shared execution cases and their manifests, a domain scenario, cases on a projected model
+│   ├── pp-semantic-model        the semantic layer's meta-model and the first two tiers of its validation
+│   └── pp-semantic-projection   semantic assets to a Cube model and a binding file
 ├── templates/                   dialect templates (data files): presto · doris · druid
 ├── clients/                     Java and Python clients, stubs generated from the service contract
+├── examples/                    an insurance portal with a Java and a Python back end, and a model store
 ├── tools/integration-kit/       a kit for testing by hand against real engines
 ├── deploy/                      a three-replica deployment
+├── scripts/                     the check script, the engine tiers, the comparison with Cube Core
+├── openspec/                    implemented behaviour as specs, and the record of every change
 └── Cargo.toml                   carries the same [patch] section as upstream
 ```
 
 The upstream workspace uses its own fork of `chrono-tz`. This workspace's `Cargo.toml` carries the same `[patch]` section, and the toolchain channel is upstream's; the check script compares both with the pinned commit.
 
-The crates of the semantic layer (meta-model, validation, authoring, release, planning, permission enforcement, execution, execution basis) join the same workspace. They are outside this document.
+Dependencies between the crates, all one way:
+
+| Crate | Depends on |
+| --- | --- |
+| `pp-cube-model`, `pp-cube-dialect` | No crate of the workspace |
+| `pp-cube-adapter` | `pp-cube-model`, `pp-cube-dialect`, and the vendored planner |
+| `pp-cube-compile` | `pp-cube-adapter`, `pp-cube-dialect`, `pp-cube-model` |
+| `pp-cube-service` | `pp-cube-compile`, `pp-cube-model` |
+| `pp-semantic-model` | `pp-cube-model`, for the filter operators |
+| `pp-semantic-projection` | `pp-semantic-model`, `pp-cube-model`; the facade in its tests only |
+| `pp-cube-conformance` | `pp-cube-compile`, `pp-cube-model`, and the two semantic crates for the cases on a projected model |
+
+The two semantic crates are libraries: nothing in the workspace reads assets from a store or writes a projection to one yet. The rest of the semantic layer (authoring, release, planning, permission enforcement, execution, execution basis) is designed in [Semantic layer design](semantic-layer.md) and will join the same workspace.
 
 ## 6 Design of each crate
 
 ### 6.1 `pp-cube-model`: contract and validation
 
 - Contract types are plain data structures, shareable across threads and serialisable.
-- Loading: YAML or JSON → contract types. The starting point is the YAML loading code in the upstream fixtures, which reads Cube's YAML model.
+- Loading: YAML or JSON → contract types. The loader is this project's own, on a YAML and a JSON parser; nothing of it comes from the upstream fixtures. Model files of a version are assembled into one model, one cube or view a file.
+- A validated model with its version name and content digest is a bundle; the service keeps a catalogue of them.
 - Validation has two layers:
   - **Cube validity**: required fields, allowed type values, member references resolve, join targets exist, a cube taking part in a join has a primary key, a pair of cubes has one join.
-  - **Baseline constraints**: each item in 3.5; a field outside the baseline is an error that names the field.
+  - **Baseline constraints**: each item in [Engine design](engine-design.md), 3.5; a field outside the baseline is an error that names the field.
 - The validation result is a structured list of issues, each with an object path, a rule id and a message, suitable for showing in a modelling interface.
 
 Whether `sql` is a single-table row-level query requires parsing the SQL text. `sqlparser` is used for a syntax check: exactly one `SELECT`, one table, no `GROUP BY`, `DISTINCT`, window function or join. It only judges; it does not rewrite the text.
@@ -85,11 +129,11 @@ The planner reaches the model through a set of traits. The adapter implements th
 | --- | --- | --- |
 | Model access | Definitions of cubes, dimensions, measures and segments by path; the kind of a member | Reads the contract types directly |
 | Member expressions | Compiles `{CUBE}.x` and `{member}` into the template and dependency list the planner wants | Parses the brace references and produces a template of the form `{arg:N}` |
-| Join graph | For a set of cubes, returns the join tree and whether each cube is multiplied | Shortest path over the join graph; the baseline has only many-to-one joins, so a unique path is returned and an ambiguous one is an error |
+| Join graph | For a set of cubes, returns the join tree and whether each cube is multiplied | Shortest path over the join graph; the baseline has only many-to-one and one-to-one joins, so a unique path is returned and an ambiguous one is an error |
 | Dialect tools | Time truncation, time zone conversion, timestamp conversion, interval arithmetic and so on | Calls `pp-cube-dialect` |
 | Template rendering | Renders a template by name | Calls `pp-cube-dialect` |
 | Query options | Converts Cube query JSON into the planner's query options | Field by field |
-| The rest | Pre-aggregations, `case`, geo, multi-stage calculations, security context and so on | Returns empty; model validation guarantees they are not used |
+| The rest | Pre-aggregations, `case`, geo, security context and so on | Returns empty; model validation guarantees they are not used |
 
 **What was done, which differs from the 0.4 plan**: the upstream fixtures were not copied. The adapter is this project's own, about 3,500 lines; the fixtures served as a reference for how the interfaces are used. Invalid input returns an error and never panics. The repository therefore holds no file copied from upstream.
 
@@ -110,7 +154,7 @@ A dialect has three parts:
 | --- | --- | --- | --- |
 | Presto 0.296 | Base set 36, Cube's PrestoDB dialect 19 | None | Ninety-four cases, SQL equal |
 | Doris 2.1.8 | Cube has no Doris dialect. Base set 34, Cube's MySQL dialect 7 | 9: time zone conversion, truncation, timestamp casts, interval arithmetic, period from an origin, approximate distinct | Nothing to compare with; accepted by execution only |
-| Druid 26.0 | Base set 40, Cube's Druid dialect 7 | 5: interval literal, period from an origin, approximate distinct, equality merge key, rolling window. Two more rewrite an upstream template: the merging `select` and the time series | Of ninety-one cases, sixty-one equal; three Cube Core refuses; twenty-seven its SQL fails on Druid |
+| Druid 26.0 | Base set 40, Cube's Druid dialect 7, Cube's MySQL dialect 1 (the time series) | 5: interval literal, period from an origin, approximate distinct, equality merge key, rolling window. Two more rewrite an upstream template: the merging `select` and the time series | Of ninety-one cases, sixty-one equal; three Cube Core refuses; twenty-seven its SQL fails on Druid |
 
 **What the kernel writes itself on Druid**, where Cube Core's Druid dialect gives nothing or gives SQL that does not run:
 
@@ -126,58 +170,60 @@ These departures follow the owner's rule: **the kernel may leave Cube Core only 
 
 ### 6.4 `pp-cube-compile`: the facade
 
-Three functions face outward: compile, validate, and metadata.
+One function faces outward, `compile`, and one type for a host that keeps a model, `PreparedModel`. Validation is `pp-cube-model`'s (`validate_model`, `validate_yaml`, `validate_json`), which the facade calls first. Metadata by identifier is the service's (6.8). The listing follows the code; the wire names of the same result are in the service contract.
 
 ```rust
-/// The context of one compilation. Row-level access rules arrive as filters
-/// the caller has already converted.
+/// What a compilation needs besides the model and the query.
 pub struct CompileContext {
-    pub dialect: DialectId,
-    pub timezone: String,
-    pub security_filters: Vec<FilterItem>,
+    /// Correlation only; excluded from result identity.
     pub request_id: String,
+    pub dialect: DialectId,
+    /// An IANA name. A query that names its own timezone is compiled in that one.
+    pub timezone: String,
+    /// Restrictions appended as top-level AND entries beside user filters.
+    pub security_filters: Vec<Filter>,
 }
 
+/// One SELECT in the context's dialect and the values of its placeholders, in order.
 pub struct Compiled {
-    pub sql: String,
-    pub params: Vec<ParamValue>,
     pub columns: Vec<OutputColumn>,
     pub used_cubes: Vec<UsedCube>,
+    /// SHA-256 of the model's content, the query, the context and the build identity.
     pub fingerprint: [u8; 32],
+    pub sql: String,
+    pub parameters: Vec<Parameter>,
+    /// Engine session settings this SQL needs, which the executor must apply.
+    pub session_properties: Vec<SessionProperty>,
 }
 
-#[derive(Debug)]
-#[non_exhaustive]
+/// Caller-facing errors contain no planner SQL or physical source diagnostics.
 pub enum CompileError {
-    /// The model is invalid or outside the baseline.
-    Model(Vec<ModelIssue>),
-    /// The query names a member that does not exist, uses an operator that
-    /// does not fit the type, and so on. The caller can correct it.
+    /// The model is invalid; the issues are those of the model validator.
+    Model(Vec<ValidationIssue>),
+    /// The caller can correct it; the message names the member or the rule.
     Query(String),
-    /// The query uses a feature the dialect or the baseline level does not support.
+    /// A recognized request is outside the baseline or what the dialect implements.
     Unsupported(String),
-    /// An internal planner error.
-    Internal(String),
+    /// The kernel or the planner failed; a safe category, never raw diagnostics.
+    Internal { detail: String },
 }
 
-/// Compiles one query. No IO.
+/// Compiles one query after validating the complete model.
 pub fn compile(
-    model: &ModelBundle,
-    query: &CubeQuery,
-    ctx: &CompileContext,
-) -> Result<Compiled, CompileError> {
-    let query = with_security_filters(query, &ctx.security_filters);
-    with_planner_context(model, ctx, |planner| planner.plan(&query))
-}
+    model: &Arc<Model>,
+    query: &Query,
+    context: &CompileContext,
+) -> Result<Compiled, CompileError>;
 
-/// Validates a model bundle and returns every issue.
-pub fn validate(model: &ModelBundle) -> Vec<ModelIssue> {
-    check_cube_rules(model)
-        .into_iter()
-        .chain(check_baseline_rules(model))
-        .collect()
+/// A model validated and digested once, ready to compile many queries.
+impl PreparedModel {
+    pub fn new(model: Arc<Model>) -> Result<Self, CompileError>;
+    pub fn compile(&self, query: &Query, context: &CompileContext) -> Result<Compiled, CompileError>;
+    pub fn digest(&self) -> String;
 }
 ```
+
+`compile` validates the model, refuses a recognized feature outside the baseline, checks the security filters, computes the fingerprint, appends the security filters to a copy of the query's filters and calls the adapter's `plan(model, query, dialect, timezone)`. The inputs are never changed.
 
 Security filters are appended as top-level filter entries of the query, beside the user's filters. They cannot end up inside a user's "or" group, because appending happens inside the facade and the caller cannot choose the position.
 
@@ -185,35 +231,13 @@ Security filters are appended as top-level filter entries of the query, beside t
 
 The planner uses `Rc` throughout and cannot cross threads. So:
 
-- The model bundle is an `Arc<ModelBundle>` and is shared across threads.
-- What the planner needs (adapter objects, compiled templates) is created per thread and cached in a thread-local variable, keyed by model bundle digest and dialect; when the bundle version changes, the old cache entry stops matching.
-- Compilation runs synchronously on a fixed-size pool of worker threads. The service dispatches requests to the pool and does not call the planner on the async runtime's threads.
+- A model is an `Arc<Model>` and is shared across threads.
+- The adapter builds what the planner needs (the model evaluator, the join graph, the dialect tools, the query options) for each compilation, on the thread that compiles. Nothing of the planner is kept between compilations or shared between threads.
+- What is done once for a model is its preparation: validation, the content digest and the expansion of views into cubes (`PreparedModel`). The service prepares a version when it loads it.
+- What is done once for a process is reading a dialect: its templates and declaration are parsed on first use and shared.
+- Compilation runs synchronously on a fixed-size pool of worker threads with a bounded queue (`CompilePool`). The service dispatches requests to the pool and does not call the planner on the async runtime's threads; a full queue is an answer, not a wait.
 
-```rust
-thread_local! {
-    /// Each worker thread's own planner context, keyed by bundle digest and dialect.
-    static PLANNER: RefCell<Option<(ContextKey, Rc<PlannerContext>)>> = const { RefCell::new(None) };
-}
-
-fn with_planner_context<T>(
-    model: &ModelBundle,
-    ctx: &CompileContext,
-    f: impl FnOnce(&PlannerContext) -> Result<T, CompileError>,
-) -> Result<T, CompileError> {
-    let key = ContextKey::new(model, ctx.dialect);
-    PLANNER.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        let reuse = matches!(slot.as_ref(), Some((cached, _)) if *cached == key);
-        if !reuse {
-            *slot = Some((key, Rc::new(PlannerContext::build(model, ctx)?)));
-        }
-        match slot.as_ref() {
-            Some((_, planner)) => f(planner),
-            None => Err(CompileError::Internal("planner context missing".into())),
-        }
-    })
-}
-```
+0.4 planned a planner context cached per thread, keyed by model digest and dialect. It was not built: measured compile times ([performance](../performance.md)) did not ask for it, and a cache of `Rc` objects per thread is state the kernel does without.
 
 ### 6.6 Error model
 
@@ -235,6 +259,18 @@ The contract is `ppcube.engine.v1.CubeEngine`, defined in `crates/pp-cube-servic
 | `ValidateModel` | Returns every issue; without issues, the content digest |
 | `GetMeta` | The public cubes, views and members of a model version; never SQL or tables. **By identifier only; it does not search** |
 | `ListModels`, `PublishModel`, `RetireModel` | Model versions; off by default, and with tokens in use they need the admin token |
+
+Its parts:
+
+| Part | Does |
+| --- | --- |
+| The core, `CubeService` | Publishes, retires and lists model versions; compiles; answers metadata. Synchronous, starts no server |
+| The gRPC layer | `ppcube.engine.v1.CubeEngine` and the standard `grpc.health.v1.Health` |
+| The model store | Reads versions from a directory or an S3-protocol bucket laid out as `<business line>/models/<version>/` with `manifest.json`, `cubes/` and `views/`, and follows it. A file of another name fails the version |
+| The worker pool | 6.5 |
+| Telemetry | Metrics over HTTP and structured logs |
+
+A model reaches the service three ways: from the store, from a file named at start, or through `PublishModel`.
 
 As built: model versions come from shared storage, a directory or an S3-protocol bucket, and replicas follow it; data sources are mapped to dialects at start; beyond loopback the service requires TLS and a read token; health, metrics and structured logs carry no SQL, parameter values or table names; it is stateless and runs as three replicas or more.
 
@@ -302,18 +338,18 @@ Meta-model and validation, change units, release and snapshots, permission enfor
 
 ## 7 The semantic layer and the kernel
 
-In 0.4 this chapter divided work between an external caller and the kernel. The caller's work is now in this project, in the semantic layer; the kernel's column is unchanged.
+In 0.4 this chapter divided work between an external caller and the kernel. The caller's work is designed to be in this project, in the semantic layer. **Most of it is not built**: the last column says what exists. Until the rest is, the caller is whoever uses a client: the example's back ends and the integration kit do the semantic layer's part by hand.
 
-| Activity | The rest of the semantic layer | Kernel |
-| --- | --- | --- |
-| Editing, validating, storing and releasing assets | Authoring and release; an object-storage repository is the authority | — |
-| Assets → Cube model | Release projects; the result must be a valid Cube model | Validates on load |
-| Structured query → Cube query | Metric service: definitions by identifier, implementation choice, available dimensions, relative periods to absolute dates | — |
-| Permission conclusions → row-level filters | Metric service enforces; the decision is an external service's | Appends the filters as top-level conditions |
-| Compilation | Calls | Does it |
-| Executing SQL | Execution component through an engine adapter: binds parameters, applies session properties, does not rewrite the SQL | — |
-| Result handling, output control, execution basis | Does it | Supplies column information, the cubes and tables used, the fingerprint |
-| Features that need several queries, such as `compareDateRange` | Splits them into several compilations and merges the results | — |
+| Activity | The rest of the semantic layer (design) | Kernel | Exists today |
+| --- | --- | --- | --- |
+| Editing, validating, storing and releasing assets | Authoring and release; an object-storage repository is the authority | — | The meta-model and two tiers of validation, as a library |
+| Assets → Cube model | Release projects; the result must be a valid Cube model | Validates on load | Projection as a library; nothing writes its result to a store. Stored models are written by hand |
+| Structured query → Cube query | Metric service: definitions by identifier, implementation choice, available dimensions, relative periods to absolute dates | — | No. The caller writes the Cube query |
+| Permission conclusions → row-level filters | Metric service enforces; the decision is an external service's | Appends the filters as top-level conditions | The kernel's part. The caller supplies the filters |
+| Compilation | Calls | Does it | Yes |
+| Executing SQL | Execution component through an engine adapter: binds parameters, applies session properties, does not rewrite the SQL | — | No. The caller executes; the example and the kit show how |
+| Result handling, output control, execution basis | Does it | Supplies column information, the cubes and tables used, the fingerprint | The kernel's part |
+| Features that need several queries, such as `compareDateRange` | Splits them into several compilations and merges the results | — | No |
 
 Dependencies point one way: the semantic layer calls the kernel. Search and context for agents are not in this project; it serves by stable identifier.
 
