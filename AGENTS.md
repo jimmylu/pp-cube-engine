@@ -1,6 +1,6 @@
 # pp-cube-engine
 
-A metric semantic layer, built around a Rust compile kernel. The kernel takes a Cube data model, a query and a context and returns SQL and parameters for Presto, Doris and Druid; it compiles and never executes SQL, and planning is done by upstream `cubesqlplanner`, vendored unmodified. The layer above it defines, releases and serves metrics. Of that layer, libraries exist: the meta-model with two tiers of validation (`pp-semantic-model`) and the projection to a Cube model (`pp-semantic-projection`). Nothing yet stores, releases or serves assets. The design is `docs/design/semantic-layer.md`.
+A metric semantic layer, built around a Rust compile kernel. The kernel takes a Cube data model, a query and a context and returns SQL and parameters for Presto, Doris and Druid; it compiles and never executes SQL, and planning is done by upstream `cubesqlplanner`, vendored unmodified. The layer above it defines, releases and serves metrics. Of that layer exist: the meta-model with two tiers of validation (`pp-semantic-model`), the projection to a Cube model (`pp-semantic-projection`), and a release that writes the assets of a business line as a model version the compile service loads (`pp-semantic-release`). Nothing yet approves a release or serves a metric. The design is `docs/design/semantic-layer.md`.
 
 This repository is public. Commits, pull requests, issues and notes carry no internal system names, hostnames, credentials or business data. Fixtures use neutral names.
 
