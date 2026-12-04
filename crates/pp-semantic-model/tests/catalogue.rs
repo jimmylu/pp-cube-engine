@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
-use pp_semantic_model::{load_value, Additivity, Asset, AssetKind, Catalogue, Finding};
+use pp_semantic_model::{
+    load_value, Additivity, Asset, AssetKind, Catalogue, DifferenceKind, Finding,
+};
 use serde_json::{json, Value};
 
 /// The example documents: kind, id, document.
@@ -515,6 +517,10 @@ fn what_cannot_be_summed_over_time_is_not_accumulated() {
         (TECHNICAL, "tm_paid_trailing_year", &|d| {
             d["input"] = json!("tm_paid_total")
         }),
+        // The other implementation of the same business metric follows its primary.
+        (TECHNICAL, "tm_paid_total_fast", &|d| {
+            d["input"] = json!("payee_count")
+        }),
     ]);
     assert_finding(&findings, "tm_paid_year_to_date", "/input", "not_additive");
     assert_finding(&findings, "tm_paid_trailing_year", "/input", "not_additive");
@@ -694,4 +700,420 @@ fn everything_is_reported_at_once_in_one_order() {
         let asset: Asset = load_value(kind, &document).unwrap();
         assert_eq!(asset.id(), id);
     }
+}
+
+fn definition(catalogue: &Catalogue, id: &str) -> String {
+    let metric = catalogue
+        .technical_metric(id)
+        .unwrap_or_else(|| panic!("{id}"));
+    catalogue
+        .effective_definition(metric)
+        .unwrap_or_else(|| panic!("{id} does not expand"))
+        .to_string()
+}
+
+fn catalogue_after(changes: &[Change<'_>]) -> Catalogue {
+    let mut documents = documents();
+    for (kind, id, change) in changes {
+        let document = documents
+            .iter_mut()
+            .find(|(of, name, _)| of == kind && name == id)
+            .unwrap_or_else(|| panic!("no example {id}"));
+        change(&mut document.2);
+    }
+    catalogue_of(&documents)
+}
+
+// scenario: P1-CAT-013
+#[test]
+fn a_technical_metric_expands_to_the_measures_of_datasets() {
+    let catalogue = catalogue_of(&documents());
+    let expanded = |id: &str| definition(&catalogue, id);
+    const PAID: &str = "sum(claim_payments.paid_amount)";
+
+    // A filter on the input and a filter the measure carries are one thing.
+    let severity =
+        format!("{PAID}[payment_type equals INDEMNITY] / count(claims) by accounting_date");
+    assert_eq!(expanded("tm_indemnity_severity"), severity);
+    let on_the_measure = catalogue_after(&[(TECHNICAL, "tm_indemnity_severity", &|d| {
+        d["numerator"] = json!("indemnity_paid");
+    })]);
+    assert_eq!(
+        definition(&on_the_measure, "tm_indemnity_severity"),
+        severity
+    );
+    assert_eq!(
+        on_the_measure.effective_definition(
+            on_the_measure
+                .technical_metric("tm_indemnity_severity")
+                .unwrap()
+        ),
+        catalogue
+            .effective_definition(catalogue.technical_metric("tm_indemnity_severity").unwrap()),
+        "equal as values, not only as text"
+    );
+
+    // Each kind of calculation, down to aggregates of datasets.
+    assert_eq!(
+        expanded("tm_paid_total"),
+        format!("{PAID} by accounting_date")
+    );
+    assert_eq!(
+        expanded("tm_paid_per_claim"),
+        format!("{PAID} / count(claims) by accounting_date"),
+        "a metric built on a metric is its aggregate"
+    );
+    assert_eq!(
+        expanded("tm_paid_growth_annual"),
+        format!(
+            "(({PAID} - {PAID} shifted 1 year) / {PAID} shifted 1 year) * 100 by accounting_date"
+        )
+    );
+    assert_eq!(
+        expanded("tm_expenses_prior_year"),
+        format!("{PAID}[payment_type equals EXPENSE] shifted 1 year by accounting_date")
+    );
+    assert_eq!(
+        expanded("tm_paid_year_to_date"),
+        format!("{PAID} over year to date by accounting_date")
+    );
+    assert_eq!(
+        expanded("tm_paid_trailing_year"),
+        format!("{PAID} over trailing 12 month by accounting_date")
+    );
+    // A field that stands for no dimension is named by its dataset; the
+    // conditions are in one order whatever order they were written in.
+    assert_eq!(
+        expanded("tm_indemnity_severity_prior_year"),
+        format!(
+            "{PAID}[payment_type equals INDEMNITY] shifted 1 year / count(claims)[claims.cause_cd notEquals UNKNOWN; claims.cause_cd set] shifted 1 year by accounting_date"
+        )
+    );
+
+    // What is stated on an input that is a metric holds for the aggregates
+    // under it. The values of `equals` are a set.
+    let narrowed = catalogue_after(&[(TECHNICAL, "tm_paid_per_claim", &|d| {
+        d["inputs"][0] = json!({
+            "name": "tm_paid_total",
+            "alias": "paid",
+            "filter": [{ "member": "payment_type", "operator": "equals", "values": ["INDEMNITY", "EXPENSE", "INDEMNITY"] }],
+            "offset_window": "1 month",
+        });
+    })]);
+    assert_eq!(
+        definition(&narrowed, "tm_paid_per_claim"),
+        format!("{PAID}[payment_type equals EXPENSE, INDEMNITY] shifted 1 month / count(claims) by accounting_date")
+    );
+
+    // What the view says a field stands for is what counts.
+    let by_report = catalogue_after(&[(TECHNICAL, "tm_paid_total", &|d| {
+        d["agg_time_dimension"] = json!("reported_at");
+    })]);
+    assert_eq!(
+        definition(&by_report, "tm_paid_total"),
+        format!("{PAID} by report_date")
+    );
+
+    // What does not resolve does not expand; the check says why.
+    for change in [
+        (&|d: &mut Value| d["input"] = json!("paid_sum")) as &dyn Fn(&mut Value),
+        &|d| d["view"] = json!("nowhere"),
+        &|d| d["agg_time_dimension"] = json!("booked_at"),
+        &|d| {
+            d["input"] =
+                json!({ "name": "paid_total", "filter": [{ "member": "kind", "operator": "set" }] })
+        },
+        &|d| d["input"] = json!("tm_paid_total"),
+    ] {
+        let broken = catalogue_after(&[(TECHNICAL, "tm_paid_total", change)]);
+        let metric = broken.technical_metric("tm_paid_total").unwrap();
+        assert_eq!(broken.effective_definition(metric), None);
+        assert!(!broken.check().is_empty());
+    }
+}
+
+// scenario: P1-CAT-014
+// scenario: P1-CAT-016
+#[test]
+fn the_implementations_of_one_business_metric_are_compared_with_the_primary() {
+    let catalogue = catalogue_of(&documents());
+    assert_eq!(
+        catalogue.primary("indemnity_severity").unwrap().id,
+        "tm_indemnity_severity"
+    );
+    assert!(catalogue.primary("nothing").is_none());
+
+    // The example states its one difference, and it is the one computed.
+    let other = catalogue
+        .technical_metric("tm_indemnity_severity_known_cause")
+        .unwrap();
+    let differences = catalogue.differences(other).unwrap();
+    assert_eq!(differences.len(), 1, "{differences:#?}");
+    assert_eq!(differences[0].kind, DifferenceKind::Filter);
+    assert_eq!(
+        differences[0].to_string(),
+        "filter: `claims.cause_cd set on count(claims)` where the primary has `none`"
+    );
+    assert!(other.deviation.is_some());
+    // The numerator is written on another measure and is no difference.
+    let primary = catalogue.technical_metric("tm_indemnity_severity").unwrap();
+    assert_eq!(
+        catalogue.differences(primary),
+        None,
+        "the primary is what others are compared with"
+    );
+    assert_eq!(
+        catalogue.differences(catalogue.technical_metric("tm_paid_total_fast").unwrap()),
+        Some(vec![])
+    );
+    assert_eq!(
+        catalogue.differences(catalogue.technical_metric("tm_paid_trailing_year").unwrap()),
+        None
+    );
+
+    const OTHER: &str = "tm_indemnity_severity_known_cause";
+    // A difference that is not stated.
+    let findings = findings_after(&[(TECHNICAL, OTHER, &|d| {
+        d.as_object_mut().unwrap().remove("deviation");
+    })]);
+    assert_finding(&findings, OTHER, "", "undeclared_difference");
+    assert_eq!(findings.len(), 1, "{findings:#?}");
+    assert_eq!(
+        findings[0].issue.message,
+        "This does not compute what the primary `tm_indemnity_severity` computes; say so in `deviation`. filter: `claims.cause_cd set on count(claims)` where the primary has `none`"
+    );
+    // A deviation stated where there is none.
+    let findings = findings_after(&[(TECHNICAL, OTHER, &|d| {
+        d["denominator"] = json!("claim_count")
+    })]);
+    assert_finding(&findings, OTHER, "/deviation", "no_difference");
+    assert_eq!(findings.len(), 1, "{findings:#?}");
+    // The same calculation on the same data with the same profile and coverage.
+    let same: &dyn Fn(&mut Value) = &|d| {
+        d["denominator"] = json!("claim_count");
+        d.as_object_mut().unwrap().remove("deviation");
+        d["coverage"] = json!({ "from": "2024-01-01" });
+    };
+    let findings = findings_after(&[(TECHNICAL, OTHER, same)]);
+    assert_finding(&findings, OTHER, "", "duplicate");
+    assert_eq!(findings.len(), 1, "{findings:#?}");
+    // With a reason in its profile, or another coverage, it is a second implementation.
+    for reason in [
+        (&|d: &mut Value| d["profile"]["freshness"] = json!("intraday")) as &dyn Fn(&mut Value),
+        &|d| d["coverage"] = json!({ "from": "2025-01-01" }),
+        &|d| {
+            d["profile"]["exactness"] = json!("approximate");
+            d["profile"]["tolerance"] = json!(0.01);
+        },
+    ] {
+        let findings = findings_after(&[(TECHNICAL, OTHER, &|d| {
+            same(d);
+            reason(d);
+        })]);
+        assert_eq!(findings, []);
+    }
+
+    // Each kind of difference in the calculation is one that has to be stated.
+    for (change, kind) in [
+        (&|d: &mut Value| d["numerator"] = json!("paid_total")) as &dyn Fn(&mut Value),
+        &|d| d["numerator"] = json!("payment_count"),
+        &|d| d["numerator"] = json!({ "name": "indemnity_paid", "offset_window": "1 year" }),
+        &|d| d["agg_time_dimension"] = json!("reported_at"),
+    ]
+    .into_iter()
+    .zip([
+        DifferenceKind::Filter,
+        DifferenceKind::Measure,
+        DifferenceKind::Offset,
+        DifferenceKind::Time,
+    ]) {
+        let changed = catalogue_after(&[(TECHNICAL, OTHER, &|d| {
+            d["denominator"] = json!("claim_count");
+            change(d);
+        })]);
+        let differences = changed
+            .differences(changed.technical_metric(OTHER).unwrap())
+            .unwrap();
+        assert!(
+            differences.iter().any(|difference| difference.kind == kind),
+            "{kind:?}: {differences:#?}"
+        );
+        assert!(differences
+            .iter()
+            .all(|difference| difference.kind.is_logic()));
+        assert_eq!(changed.check(), [], "stated, so accepted: {kind:?}");
+    }
+    let reshaped = catalogue_after(&[(TECHNICAL, OTHER, &|d| {
+        *d = json!({
+            "id": OTHER, "version": 1,
+            "implements": { "metric": "indemnity_severity", "version": 2 },
+            "view": "claims_overview", "type": "derived",
+            "expr": "paid / claims * 1", "inputs": [
+                { "name": "indemnity_paid", "alias": "paid" },
+                { "name": "claim_count", "alias": "claims" },
+            ],
+            "agg_time_dimension": "paid_at",
+            "profile": { "grain": "detail", "freshness": "daily", "exactness": "exact", "role": "alternative" },
+            "priority": 5,
+        });
+    })]);
+    let differences = reshaped
+        .differences(reshaped.technical_metric(OTHER).unwrap())
+        .unwrap();
+    assert_eq!(differences.len(), 1);
+    assert_eq!(differences[0].kind, DifferenceKind::Expression);
+    assert_finding(&reshaped.check(), OTHER, "", "undeclared_difference");
+
+    // Several implementations and none to compare with.
+    let findings = findings_after(&[(TECHNICAL, "tm_paid_total", &|d| {
+        d["profile"]["role"] = json!("alternative");
+        d["priority"] = json!(3);
+    })]);
+    assert_finding(&findings, "tm_paid_total", "/profile/role", "no_primary");
+    assert_eq!(findings.len(), 1, "{findings:#?}");
+    assert!(findings[0]
+        .issue
+        .message
+        .starts_with("`tm_paid_total`, `tm_paid_total_fast` implement `paid_total`"));
+    let alone: [Change<'_>; 2] = [
+        (TECHNICAL, "tm_paid_total", &|d| {
+            d["profile"]["role"] = json!("alternative")
+        }),
+        (TECHNICAL, "tm_paid_total_fast", &|d| {
+            d["profile"]["role"] = json!("deprecated")
+        }),
+    ];
+    assert_eq!(
+        findings_after(&alone),
+        [],
+        "one that is left needs nothing to be compared with"
+    );
+}
+
+/// The examples with the fast implementation of paid on a table of daily
+/// totals: another dataset and another view.
+fn with_daily_totals(changes: &[Change<'_>]) -> Catalogue {
+    let mut documents = documents();
+    documents.push((
+        DATASET,
+        "claim_payments_daily".to_owned(),
+        json!({
+            "id": "claim_payments_daily", "version": 1, "name": "Claim payments, daily totals",
+            "data_source": "warehouse", "table": "dw.ins_claim_payment_daily",
+            "grain": ["paid_day", "line_of_business"],
+            "fields": [
+                { "name": "paid_day", "type": "time", "dimension": "accounting_date" },
+                { "name": "booked_day", "type": "time" },
+                { "name": "line_of_business", "type": "string", "dimension": "line_of_business" },
+                { "name": "paid_amount", "type": "number" },
+            ],
+            "measures": [{ "name": "paid_total", "agg": "sum", "expr": "paid_amount", "additivity": "additive" }],
+        }),
+    ));
+    documents.push((
+        VIEW,
+        "claims_daily".to_owned(),
+        json!({
+            "id": "claims_daily", "version": 1, "root": "claim_payments_daily",
+            "paths": [{
+                "path": "claim_payments_daily",
+                "measures": ["paid_total"],
+                "fields": ["paid_day", "booked_day", "line_of_business"],
+            }],
+        }),
+    ));
+    for (kind, id, document) in &mut documents {
+        if *kind == TECHNICAL && id == "tm_paid_total_fast" {
+            document["view"] = json!("claims_daily");
+            document["agg_time_dimension"] = json!("paid_day");
+        }
+    }
+    for (kind, id, change) in changes {
+        let document = documents
+            .iter_mut()
+            .find(|(of, name, _)| of == kind && name == id)
+            .unwrap_or_else(|| panic!("no example {id}"));
+        change(&mut document.2);
+    }
+    catalogue_of(&documents)
+}
+
+// scenario: P1-CAT-015
+#[test]
+fn another_dataset_is_a_difference_of_place_and_dimensions_are_what_is_compared() {
+    const FAST: &str = "tm_paid_total_fast";
+    let catalogue = with_daily_totals(&[]);
+    assert_eq!(catalogue.check(), []);
+    assert_eq!(
+        definition(&catalogue, FAST),
+        "sum(claim_payments_daily.paid_amount) by accounting_date"
+    );
+    let differences = catalogue
+        .differences(catalogue.technical_metric(FAST).unwrap())
+        .unwrap();
+    assert_eq!(differences.len(), 1, "{differences:#?}");
+    assert_eq!(differences[0].kind, DifferenceKind::Source);
+    assert!(
+        !differences[0].kind.is_logic(),
+        "whether it is the same quantity is for reconciliation"
+    );
+    assert_eq!(
+        differences[0].to_string(),
+        "source: `sum(claim_payments_daily.paid_amount)` where the primary has `sum(claim_payments.paid_amount)`"
+    );
+    // A deviation would say more than the definitions show.
+    let stated = with_daily_totals(&[(TECHNICAL, FAST, &|d| {
+        d["deviation"] = json!("Another table.")
+    })]);
+    assert_finding(&stated.check(), FAST, "/deviation", "no_difference");
+
+    // The same condition on each side, each on its own field of one dimension.
+    let motor = json!({
+        "name": "paid_total",
+        "filter": [{ "member": "line_of_business", "operator": "equals", "values": ["MOTOR"] }],
+    });
+    let both: [Change<'_>; 2] = [
+        (TECHNICAL, "tm_paid_total", &|d| d["input"] = motor.clone()),
+        (TECHNICAL, FAST, &|d| d["input"] = motor.clone()),
+    ];
+    let narrowed = with_daily_totals(&both);
+    assert_eq!(narrowed.check(), []);
+    assert_eq!(
+        definition(&narrowed, "tm_paid_total"),
+        "sum(claim_payments.paid_amount)[line_of_business equals MOTOR] by accounting_date"
+    );
+    let kinds = |catalogue: &Catalogue| -> Vec<DifferenceKind> {
+        catalogue
+            .differences(catalogue.technical_metric(FAST).unwrap())
+            .unwrap()
+            .iter()
+            .map(|difference| difference.kind)
+            .collect()
+    };
+    assert_eq!(kinds(&narrowed), [DifferenceKind::Source]);
+
+    // On one side only, it is a difference to state.
+    let one_side = with_daily_totals(&[(TECHNICAL, FAST, &|d| d["input"] = motor.clone())]);
+    assert_eq!(
+        kinds(&one_side),
+        [DifferenceKind::Source, DifferenceKind::Filter]
+    );
+    assert_finding(&one_side.check(), FAST, "", "undeclared_difference");
+    // And counted by a time that stands for no shared dimension.
+    let other_time = with_daily_totals(&[(TECHNICAL, FAST, &|d| {
+        d["agg_time_dimension"] = json!("booked_day")
+    })]);
+    assert_eq!(
+        kinds(&other_time),
+        [DifferenceKind::Source, DifferenceKind::Time]
+    );
+    let finding = other_time.check();
+    assert_finding(&finding, FAST, "", "undeclared_difference");
+    assert!(
+        finding[0].issue.message.ends_with(
+            "time: `claim_payments_daily.booked_day` where the primary has `accounting_date`"
+        ),
+        "only what is a difference of logic is named: {}",
+        finding[0].issue.message
+    );
 }

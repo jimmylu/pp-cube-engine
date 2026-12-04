@@ -497,6 +497,19 @@ fn what_one_key_requires_of_another_in_a_technical_metric() {
     );
     assert_issue(&issues, "/profile/tolerance", "minimum");
 
+    // What a deviation is from is the primary; the primary has none.
+    let issues = issues_after(AssetKind::TechnicalMetric, "tm_paid_total", |document| {
+        document["deviation"] = json!("Something else.");
+    });
+    assert_issue(&issues, "/deviation", "deviation");
+    assert_eq!(issues.len(), 1, "{issues:#?}");
+    let issues = issues_after(
+        AssetKind::TechnicalMetric,
+        "tm_indemnity_severity_known_cause",
+        |document| document["deviation"] = json!(" "),
+    );
+    assert_issue(&issues, "/deviation", "empty");
+
     let issues = issues_after(
         AssetKind::TechnicalMetric,
         "tm_indemnity_severity",

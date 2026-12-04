@@ -661,7 +661,7 @@ impl Catalogue {
                 .or_default()
                 .push(metric);
         }
-        for implementations in by_metric.values() {
+        for (business, implementations) in &by_metric {
             let mut primary: Option<&TechnicalMetric> = None;
             for (index, metric) in implementations.iter().enumerate() {
                 let mut report = report.at(AssetKind::TechnicalMetric, &metric.id);
@@ -697,7 +697,117 @@ impl Catalogue {
                     }
                 }
             }
+            self.check_definitions(business, implementations, primary, report);
         }
+    }
+
+    /// What the implementations of one business metric compute, against the
+    /// primary one.
+    fn check_definitions(
+        &self,
+        business: &str,
+        implementations: &[&TechnicalMetric],
+        primary: Option<&TechnicalMetric>,
+        report: &mut Report,
+    ) {
+        let live: Vec<&TechnicalMetric> = implementations
+            .iter()
+            .copied()
+            .filter(|metric| metric.profile.role != Role::Deprecated)
+            .collect();
+        let Some(primary) = primary else {
+            if let [first, _, ..] = live.as_slice() {
+                let names: Vec<String> = live.iter().map(|m| format!("`{}`", m.id)).collect();
+                report.at(AssetKind::TechnicalMetric, &first.id).add(
+                    "/profile/role",
+                    "no_primary",
+                    format!(
+                        "{} implement `{business}` and none is primary; one is what the others are compared and reconciled with",
+                        names.join(", ")
+                    ),
+                );
+            }
+            return;
+        };
+        // What does not expand has a finding of its own already.
+        let Some(theirs) = self.effective_definition(primary) else {
+            return;
+        };
+        for metric in live {
+            if metric.profile.role != Role::Alternative {
+                continue;
+            }
+            let Some(own) = self.effective_definition(metric) else {
+                continue;
+            };
+            let logic: Vec<String> = own
+                .differences_from(&theirs)
+                .iter()
+                .filter(|difference| difference.kind.is_logic())
+                .map(ToString::to_string)
+                .collect();
+            let mut report = report.at(AssetKind::TechnicalMetric, &metric.id);
+            let same_profile = (
+                metric.profile.grain,
+                metric.profile.freshness,
+                metric.profile.exactness,
+                metric.profile.tolerance,
+            ) == (
+                primary.profile.grain,
+                primary.profile.freshness,
+                primary.profile.exactness,
+                primary.profile.tolerance,
+            ) && metric.coverage == primary.coverage;
+            if own == theirs && same_profile {
+                report.add(
+                    "",
+                    "duplicate",
+                    format!(
+                        "This computes what the primary `{}` computes, on the same data, with the same profile and coverage; a second implementation needs a reason",
+                        primary.id
+                    ),
+                );
+            }
+            match (logic.is_empty(), &metric.deviation) {
+                (false, None) => report.add(
+                    "",
+                    "undeclared_difference",
+                    format!(
+                        "This does not compute what the primary `{}` computes; say so in `deviation`. {}",
+                        primary.id,
+                        logic.join("; ")
+                    ),
+                ),
+                (true, Some(_)) => report.add(
+                    "/deviation",
+                    "no_difference",
+                    format!(
+                        "This computes what the primary `{}` computes; there is no deviation to state",
+                        primary.id
+                    ),
+                ),
+                _ => {}
+            }
+        }
+    }
+
+    /// The primary implementation of the business metric `id`.
+    pub fn primary(&self, id: &str) -> Option<&TechnicalMetric> {
+        self.implementations(id)
+            .into_iter()
+            .find(|metric| metric.profile.role == Role::Primary)
+    }
+
+    /// In what an alternative implementation differs from the primary one of
+    /// its business metric. None for the primary and for a deprecated one,
+    /// where there is no primary, and where either does not expand.
+    pub fn differences(&self, metric: &TechnicalMetric) -> Option<Vec<crate::Difference>> {
+        if metric.profile.role != Role::Alternative {
+            return None;
+        }
+        let primary = self.primary(&metric.implements.metric)?;
+        let theirs = self.effective_definition(primary)?;
+        Some(self.effective_definition(metric)?.differences_from(&theirs))
     }
 }
 

@@ -42,10 +42,10 @@ A measure generated for a filter or a shift SHALL be in no view. The measure of 
 - **THEN** the helper measures exist in their cubes and are refused when asked through the view, and the measure of a metric carries its trace and the expected SQL
 
 ### Requirement: The binding file
-Projection SHALL give, for each business metric, its technical metrics with larger priority first, and for each: the member to ask for, the time member, whether a query needs a period, the member that stands for each dimension of the view, the data source, the profile and the coverage. Every member it names SHALL be one the kernel compiles.
+Projection SHALL give, for each business metric, its technical metrics with larger priority first, and for each: the member to ask for, the time member, whether a query needs a period, the member that stands for each dimension of the view, the data source, the profile and the coverage; its effective definition as text; and, where it differs from the primary implementation, the computed differences and the deviation its author states. Every member it names SHALL be one the kernel compiles.
 #### Scenario: P1-PROJ-007 Where each implementation is found
 - **WHEN** the binding file of the examples is read and each implementation is asked by each dimension it lists, and alone
-- **THEN** every such query compiles, a query without a period is refused exactly for the metrics the file says need one, and the file equals its golden file
+- **THEN** every such query compiles, a query without a period is refused exactly for the metrics the file says need one, every implementation carries its definition, the alternative of the example carries its one difference and its deviation, and the file equals its golden file
 
 ### Requirement: Refusal instead of a guess
 Projection SHALL refuse, naming the asset, the place and a rule: a filter with an operator or a value it does not project; a filter on an input calculated from other measures; a filter or a shift across datasets that do not reach each other; a mandatory filter on a field that is an expression; and a generated name a dataset already has. What is built on a refused metric SHALL NOT be reported again.

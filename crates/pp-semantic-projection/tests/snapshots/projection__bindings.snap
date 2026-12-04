@@ -28,7 +28,8 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
           "freshness": "daily",
           "exactness": "exact",
           "role": "primary",
-          "priority": 0
+          "priority": 0,
+          "definition": "sum(claim_payments.paid_amount)[payment_type equals EXPENSE] / sum(claim_payments.paid_amount) by accounting_date"
         }
       ]
     },
@@ -55,7 +56,8 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
           "freshness": "daily",
           "exactness": "exact",
           "role": "primary",
-          "priority": 0
+          "priority": 0,
+          "definition": "sum(claim_payments.paid_amount)[payment_type equals EXPENSE] shifted 1 year by accounting_date"
         }
       ]
     },
@@ -85,7 +87,35 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
           "exactness": "exact",
           "role": "primary",
           "priority": 10,
-          "from": "2024-01-01"
+          "from": "2024-01-01",
+          "definition": "sum(claim_payments.paid_amount)[payment_type equals INDEMNITY] / count(claims) by accounting_date"
+        },
+        {
+          "technical_metric": "tm_indemnity_severity_known_cause",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_indemnity_severity_known_cause",
+          "time": "claims_overview.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "alternative",
+          "priority": 5,
+          "from": "2025-01-01",
+          "definition": "sum(claim_payments.paid_amount)[payment_type equals INDEMNITY] / count(claims)[claims.cause_cd set] by accounting_date",
+          "differences": [
+            "filter: `claims.cause_cd set on count(claims)` where the primary has `none`"
+          ],
+          "deviation": "Counts only the claims that have a recorded cause."
         }
       ]
     },
@@ -112,7 +142,8 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
           "freshness": "daily",
           "exactness": "exact",
           "role": "primary",
-          "priority": 0
+          "priority": 0,
+          "definition": "sum(claim_payments.paid_amount)[payment_type equals INDEMNITY] shifted 1 year / count(claims)[claims.cause_cd notEquals UNKNOWN; claims.cause_cd set] shifted 1 year by accounting_date"
         }
       ]
     },
@@ -139,7 +170,8 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
           "freshness": "daily",
           "exactness": "exact",
           "role": "primary",
-          "priority": 0
+          "priority": 0,
+          "definition": "((sum(claim_payments.paid_amount) - sum(claim_payments.paid_amount) shifted 1 year) / sum(claim_payments.paid_amount) shifted 1 year) * 100 by accounting_date"
         }
       ]
     },
@@ -166,7 +198,8 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
           "freshness": "daily",
           "exactness": "exact",
           "role": "primary",
-          "priority": 0
+          "priority": 0,
+          "definition": "sum(claim_payments.paid_amount) / count(claims) by accounting_date"
         }
       ]
     },
@@ -193,7 +226,8 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
           "freshness": "daily",
           "exactness": "exact",
           "role": "primary",
-          "priority": 0
+          "priority": 0,
+          "definition": "sum(claim_payments.paid_amount) by accounting_date"
         },
         {
           "technical_metric": "tm_paid_total_fast",
@@ -223,7 +257,8 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
               "MOTOR",
               "PROPERTY"
             ]
-          }
+          },
+          "definition": "sum(claim_payments.paid_amount) by accounting_date"
         }
       ]
     },
@@ -250,7 +285,8 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
           "freshness": "daily",
           "exactness": "exact",
           "role": "deprecated",
-          "priority": 0
+          "priority": 0,
+          "definition": "sum(claim_payments.paid_amount) over trailing 12 month by accounting_date"
         }
       ]
     },
@@ -277,7 +313,8 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
           "freshness": "intraday",
           "exactness": "exact",
           "role": "primary",
-          "priority": 0
+          "priority": 0,
+          "definition": "sum(claim_payments.paid_amount) over year to date by accounting_date"
         }
       ]
     }

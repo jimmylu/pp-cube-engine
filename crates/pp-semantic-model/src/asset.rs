@@ -46,6 +46,9 @@ impl AssetKind {
     }
 }
 
+// An asset is loaded once and kept in a catalogue; there are few, and a
+// technical metric behind a pointer would buy nothing.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Asset {
     Dimension(Dimension),
@@ -355,6 +358,9 @@ pub struct TechnicalMetric {
     pub coverage: Coverage,
     pub priority: i64,
     pub baseline: Option<Baseline>,
+    /// In what this implementation computes something else than the primary
+    /// one, in the author's words. Stated exactly when it does.
+    pub deviation: Option<String>,
     pub owner: Option<String>,
 }
 
@@ -608,6 +614,7 @@ struct TechnicalMetricWire {
     #[serde(default)]
     priority: i64,
     baseline: Option<Baseline>,
+    deviation: Option<String>,
     owner: Option<String>,
 }
 
@@ -657,6 +664,7 @@ impl TryFrom<TechnicalMetricWire> for TechnicalMetric {
             coverage: wire.coverage,
             priority: wire.priority,
             baseline: wire.baseline,
+            deviation: wire.deviation,
             owner: wire.owner,
         })
     }

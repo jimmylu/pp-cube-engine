@@ -893,6 +893,17 @@ pub fn project(catalogue: &Catalogue) -> Result<Projection, Vec<Finding>> {
                     from: metric.coverage.from.clone(),
                     to: metric.coverage.to.clone(),
                     scope: metric.coverage.scope.clone(),
+                    definition: catalogue
+                        .effective_definition(metric)
+                        .map(|definition| definition.to_string())
+                        .unwrap_or_default(),
+                    differences: catalogue
+                        .differences(metric)
+                        .unwrap_or_default()
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect(),
+                    deviation: metric.deviation.clone(),
                 })
             })
             .collect();

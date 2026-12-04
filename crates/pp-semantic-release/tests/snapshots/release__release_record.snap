@@ -149,6 +149,12 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
       "version": 1
     },
     {
+      "digest": "sha256:d5c8700507a185b31c719ed43d8e47eb2e1b386f72f38e7c6f9009f02fa8f973",
+      "id": "tm_indemnity_severity_known_cause",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
       "digest": "sha256:468e494a3b760e73ceeff36498baa22406be492afe336227b4a2e81ced81eb25",
       "id": "tm_indemnity_severity_prior_year",
       "kind": "technical-metrics",
@@ -198,11 +204,11 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
     }
   ],
   "bindings": {
-    "digest": "sha256:d8cb7f04843d859e4c28a58fdb838af6bc42dc3d819ae56e8212a91667792ab5",
+    "digest": "sha256:27ff78cedcf4265098d3941a6fcc40f20a669f68a777818a6b23e28ff885af4a",
     "path": "bindings.json"
   },
   "model": {
-    "digest": "sha256:44870a7faef7ed126dc98a23df58c48804ba53ce6d4646d9c863c79f85cfb4d6",
+    "digest": "sha256:b74ffa94b06be16f4cc584a87fc75fc95cbd716661912dfe06491f710cd5d796",
     "path": "models/2026-12"
   },
   "schema": 1,

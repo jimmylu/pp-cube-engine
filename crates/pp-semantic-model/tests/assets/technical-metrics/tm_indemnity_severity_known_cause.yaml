@@ -1,0 +1,17 @@
+id: tm_indemnity_severity_known_cause
+version: 1
+implements: { metric: indemnity_severity, version: 2 }
+label: Indemnity severity, claims with a recorded cause
+description: The measure carries the filter on the payment type; the claims are narrowed here.
+view: claims_overview
+type: ratio
+numerator: indemnity_paid
+denominator:
+  name: claim_count
+  filter:
+    - { member: cause_cd, operator: set }
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: alternative }
+coverage: { from: 2025-01-01 }
+priority: 5
+deviation: Counts only the claims that have a recorded cause.

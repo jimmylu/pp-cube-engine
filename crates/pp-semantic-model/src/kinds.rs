@@ -251,6 +251,7 @@ fn technical_metric() -> Shape {
                 required("tolerance", Shape::Number { min: Some(0.0) }),
             ]),
         ),
+        optional("deviation", Shape::Text),
         optional("owner", Shape::Text),
     ]);
     Shape::Tagged {
