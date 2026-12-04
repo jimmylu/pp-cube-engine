@@ -16,15 +16,18 @@ pub enum AssetKind {
     Dataset,
     View,
     BusinessMetric,
+    /// Expected values of a business metric; evidence, not a definition.
+    Baseline,
     TechnicalMetric,
 }
 
 impl AssetKind {
-    pub const ALL: [AssetKind; 5] = [
+    pub const ALL: [AssetKind; 6] = [
         AssetKind::Dimension,
         AssetKind::Dataset,
         AssetKind::View,
         AssetKind::BusinessMetric,
+        AssetKind::Baseline,
         AssetKind::TechnicalMetric,
     ];
 
@@ -35,6 +38,7 @@ impl AssetKind {
             AssetKind::Dataset => "datasets",
             AssetKind::View => "views",
             AssetKind::BusinessMetric => "metrics",
+            AssetKind::Baseline => "baselines",
             AssetKind::TechnicalMetric => "technical-metrics",
         }
     }
@@ -55,6 +59,7 @@ pub enum Asset {
     Dataset(Dataset),
     View(AnalysisView),
     BusinessMetric(BusinessMetric),
+    Baseline(Baseline),
     TechnicalMetric(TechnicalMetric),
 }
 
@@ -65,6 +70,7 @@ impl Asset {
             Asset::Dataset(_) => AssetKind::Dataset,
             Asset::View(_) => AssetKind::View,
             Asset::BusinessMetric(_) => AssetKind::BusinessMetric,
+            Asset::Baseline(_) => AssetKind::Baseline,
             Asset::TechnicalMetric(_) => AssetKind::TechnicalMetric,
         }
     }
@@ -75,6 +81,7 @@ impl Asset {
             Asset::Dataset(asset) => &asset.id,
             Asset::View(asset) => &asset.id,
             Asset::BusinessMetric(asset) => &asset.id,
+            Asset::Baseline(asset) => &asset.id,
             Asset::TechnicalMetric(asset) => &asset.id,
         }
     }
@@ -85,6 +92,7 @@ impl Asset {
             Asset::Dataset(asset) => asset.version,
             Asset::View(asset) => asset.version,
             Asset::BusinessMetric(asset) => asset.version,
+            Asset::Baseline(asset) => asset.version,
             Asset::TechnicalMetric(asset) => asset.version,
         }
     }
@@ -357,7 +365,7 @@ pub struct TechnicalMetric {
     pub profile: Profile,
     pub coverage: Coverage,
     pub priority: i64,
-    pub baseline: Option<Baseline>,
+    pub baseline: Option<BaselineRef>,
     /// In what this implementation computes something else than the primary
     /// one, in the author's words. Stated exactly when it does.
     pub deviation: Option<String>,
@@ -581,12 +589,49 @@ pub struct Coverage {
     pub scope: BTreeMap<String, Vec<String>>,
 }
 
-/// What an implementation is reconciled with.
+/// What an implementation is reconciled with: a baseline, and how far from
+/// it a value may be, as a fraction of the expected value.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BaselineRef {
+    /// The id of a baseline.
+    pub source: String,
+    pub tolerance: f64,
+}
+
+/// Expected values of one business metric, copied from an authority such as
+/// a published report, each for a period and a slice. It defines nothing and
+/// is not projected: it is what implementations are reconciled with.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Baseline {
+    pub id: String,
+    pub version: u32,
+    /// The business metric the values are of.
+    pub metric: String,
+    /// Where the values were copied from, in words.
     pub source: String,
-    pub tolerance: f64,
+    pub description: Option<String>,
+    pub rows: Vec<BaselineRow>,
+}
+
+/// One expected value.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BaselineRow {
+    pub period: Period,
+    /// The slice: for a dimension, the one value it has. Empty for the whole.
+    #[serde(default, rename = "where")]
+    pub slice: BTreeMap<String, String>,
+    pub value: f64,
+}
+
+/// The days from `from` to `to`, both included.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Period {
+    pub from: String,
+    pub to: String,
 }
 
 #[derive(Deserialize)]
@@ -613,7 +658,7 @@ struct TechnicalMetricWire {
     coverage: Coverage,
     #[serde(default)]
     priority: i64,
-    baseline: Option<Baseline>,
+    baseline: Option<BaselineRef>,
     deviation: Option<String>,
     owner: Option<String>,
 }

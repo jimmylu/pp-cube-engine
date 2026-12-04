@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::asset::{
-    Additivity, AnalysisView, Asset, AssetKind, BusinessMetric, Calculation, Coverage, DataType,
-    Dataset, DatasetField, Dimension, Input, Measure, Role, TechnicalMetric,
+    Additivity, AnalysisView, Asset, AssetKind, Baseline, BusinessMetric, Calculation, Coverage,
+    DataType, Dataset, DatasetField, Dimension, Input, Measure, Role, TechnicalMetric,
 };
 use crate::load::Issue;
 
@@ -60,6 +60,7 @@ pub struct Catalogue {
     datasets: BTreeMap<String, Dataset>,
     views: BTreeMap<String, AnalysisView>,
     business_metrics: BTreeMap<String, BusinessMetric>,
+    baselines: BTreeMap<String, Baseline>,
     technical_metrics: BTreeMap<String, TechnicalMetric>,
     /// Assets given a second time under a kind and id already taken.
     repeated: Vec<(AssetKind, String)>,
@@ -96,6 +97,9 @@ impl Catalogue {
                 Asset::BusinessMetric(asset) => {
                     keep(&mut catalogue.business_metrics, repeated, kind, &id, asset)
                 }
+                Asset::Baseline(asset) => {
+                    keep(&mut catalogue.baselines, repeated, kind, &id, asset)
+                }
                 Asset::TechnicalMetric(asset) => {
                     keep(&mut catalogue.technical_metrics, repeated, kind, &id, asset)
                 }
@@ -118,6 +122,15 @@ impl Catalogue {
 
     pub fn business_metric(&self, id: &str) -> Option<&BusinessMetric> {
         self.business_metrics.get(id)
+    }
+
+    pub fn baseline(&self, id: &str) -> Option<&Baseline> {
+        self.baselines.get(id)
+    }
+
+    /// Every baseline, by id.
+    pub fn baselines(&self) -> impl Iterator<Item = &Baseline> {
+        self.baselines.values()
     }
 
     pub fn technical_metric(&self, id: &str) -> Option<&TechnicalMetric> {
@@ -223,6 +236,7 @@ impl Catalogue {
         self.check_datasets(&mut report);
         self.check_views(&mut report);
         self.check_business_metrics(&mut report);
+        self.check_baselines(&mut report);
         self.check_technical_metrics(&mut report);
         self.check_implementations(&mut report);
         let mut findings = report.findings;
@@ -426,6 +440,43 @@ impl Catalogue {
         }
     }
 
+    fn check_baselines(&self, report: &mut Report) {
+        for baseline in self.baselines.values() {
+            let mut report = report.at(AssetKind::Baseline, &baseline.id);
+            if self.business_metric(&baseline.metric).is_none() {
+                report.add(
+                    "/metric",
+                    "unresolved",
+                    format!("`{}` is not a business metric", baseline.metric),
+                );
+            }
+            for (index, row) in baseline.rows.iter().enumerate() {
+                for (dimension, value) in &row.slice {
+                    let at = format!("/rows/{index}/where/{dimension}");
+                    match self.dimension(dimension) {
+                        None => report.add(
+                            at,
+                            "unresolved",
+                            format!("`{dimension}` is not a dimension"),
+                        ),
+                        Some(found) => {
+                            let listed = found.values.iter().any(|known| &known.value == value);
+                            if !found.values.is_empty() && !listed {
+                                report.add(
+                                    at,
+                                    "scope",
+                                    format!(
+                                        "`{value}` is not a value of the dimension `{dimension}`"
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn check_business_metrics(&self, report: &mut Report) {
         // What each metric is called, lower case, and who is called so first.
         let mut called: BTreeMap<String, &str> = BTreeMap::new();
@@ -614,6 +665,9 @@ impl Catalogue {
                     );
                 }
             }
+            if let Some(reference) = &metric.baseline {
+                self.check_baseline_of(metric, reference, &members, &mut report);
+            }
             for (dimension, values) in &metric.coverage.scope {
                 let at = format!("/coverage/scope/{dimension}");
                 let Some(found) = self.dimension(dimension) else {
@@ -650,6 +704,91 @@ impl Catalogue {
                     }
                 }
             }
+        }
+    }
+
+    /// The baseline a technical metric names: it is one, of the same
+    /// business metric, and it can be asked of this implementation.
+    fn check_baseline_of(
+        &self,
+        metric: &TechnicalMetric,
+        reference: &crate::asset::BaselineRef,
+        members: &ViewMembers<'_>,
+        report: &mut Scoped<'_>,
+    ) {
+        let Some(baseline) = self.baseline(&reference.source) else {
+            report.add(
+                "/baseline/source",
+                "unresolved",
+                format!("`{}` is not a baseline", reference.source),
+            );
+            return;
+        };
+        if baseline.metric != metric.implements.metric {
+            report.add(
+                "/baseline/source",
+                "other_metric",
+                format!(
+                    "`{}` holds values of `{}`, and this implements `{}`",
+                    baseline.id, baseline.metric, metric.implements.metric
+                ),
+            );
+            return;
+        }
+        // A slice can be asked only by a dimension the view has a field for.
+        let mut missing: Vec<&str> = baseline
+            .rows
+            .iter()
+            .flat_map(|row| row.slice.keys())
+            .map(String::as_str)
+            .filter(|dimension| {
+                !members
+                    .fields
+                    .values()
+                    .any(|member| member.dimension == Some(*dimension))
+            })
+            .collect();
+        missing.sort_unstable();
+        missing.dedup();
+        for dimension in missing {
+            report.add(
+                "/baseline/source",
+                "scope",
+                format!(
+                    "`{}` has values by the dimension `{dimension}`, which the view `{}` has no field for",
+                    baseline.id, metric.view
+                ),
+            );
+        }
+        // Days are written year, month, day, so text compares as time does.
+        let covered = |row: &crate::asset::BaselineRow| {
+            metric
+                .coverage
+                .from
+                .as_ref()
+                .is_none_or(|from| *from <= row.period.from)
+                && metric
+                    .coverage
+                    .to
+                    .as_ref()
+                    .is_none_or(|to| row.period.to <= *to)
+                && row.slice.iter().all(|(dimension, value)| {
+                    metric
+                        .coverage
+                        .scope
+                        .get(dimension)
+                        .is_none_or(|values| values.contains(value))
+                })
+        };
+        if !baseline.rows.iter().any(covered) {
+            report.add(
+                "/baseline/source",
+                "coverage",
+                format!(
+                    "No value of `{}` lies within what this implementation covers, so there is nothing to reconcile",
+                    baseline.id
+                ),
+            );
         }
     }
 

@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.11, public edition |
+| Version | 0.12, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -124,7 +124,7 @@ Two layers. The business layer says what a thing is and how it is calculated. Th
 
 Business metrics and dimensions are a layer above the kernel, reused across datasets and engines. They are not added to the kernel's contract.
 
-**The two kinds of metric are decoupled.** A business metric is the dictionary: what the business means, in words a business owner can maintain. A technical metric is an implementation of a dictionary entry, written by someone who knows the data. Nothing in the form of one shows the other; they are tied by one declared field. One file an asset, in the asset repository: `dimensions/`, `datasets/`, `views/`, `metrics/`, `technical-metrics/`. Every asset carries its `id` and a `version`, a whole number its author raises with a change.
+**The two kinds of metric are decoupled.** A business metric is the dictionary: what the business means, in words a business owner can maintain. A technical metric is an implementation of a dictionary entry, written by someone who knows the data. Nothing in the form of one shows the other; they are tied by one declared field. One file an asset, in the asset repository: `dimensions/`, `datasets/`, `views/`, `metrics/`, `technical-metrics/`. Every asset carries its `id` and a `version`, a whole number its author raises with a change. A sixth directory, `baselines/`, holds no definition: expected values that implementations are reconciled with (4.5).
 
 ### 4.1 The business metric is a dictionary entry
 
@@ -168,7 +168,7 @@ agg_time_dimension: paid_at
 profile: { grain: detail, freshness: daily, exactness: exact, role: primary }
 coverage: { from: 2024-01-01 }
 priority: 10
-baseline: { source: finance-monthly-report, tolerance: 0.005 }
+baseline: { source: finance_monthly_2026, tolerance: 0.005 }
 ```
 
 The view would take in `payment_type` for this. Written on the measure `indemnity_paid`, which carries that filter itself, the same metric is `numerator: indemnity_paid`.
@@ -352,6 +352,23 @@ A difference of place is what a second implementation usually is: the same quant
 
 A deprecated implementation serves nothing and is not compared.
 
+*The baseline.* What an implementation is reconciled with is a file of the asset repository, in `baselines/`: expected values of one business metric, copied from an authority such as a published report, each for a period and a slice by dimensions. It defines nothing and is not projected; it is evidence that is reviewed and released with the definitions.
+
+```yaml
+id: finance_monthly_2026
+version: 1
+metric: indemnity_severity
+source: Finance monthly report, first quarter of 2026
+rows:
+  - period: { from: 2026-01-01, to: 2026-03-31 }
+    where: { line_of_business: MOTOR }
+    value: 2250
+  - period: { from: 2026-01-01, to: 2026-03-31 }
+    value: 1875
+```
+
+A slice is stated by dimensions, never by fields, so one baseline serves every implementation of the metric. A technical metric names a baseline in `baseline.source` and gives a tolerance, a fraction of the expected value. Tier 2 holds that the baseline exists and is of the business metric the technical metric implements, that the view has a field for every dimension the baseline is sliced by, and that at least one of its values lies within what the implementation covers. Comparing the numbers is reconciliation, tier 3.
+
 An implementation on aggregated data should, in time, be generated from the definition the way a pre-aggregation is, not written a second time; that is part of P4.
 
 ## 5 Authoring by people and agents
@@ -524,7 +541,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is not built.
 
 ## 10 Decisions
 

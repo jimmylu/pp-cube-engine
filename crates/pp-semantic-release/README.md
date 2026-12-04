@@ -21,7 +21,7 @@ ppcube-release release --repository /mnt/semantic --line property/claims --versi
                                 /manifest.json     written last
 ```
 
-`<kind>` is `dimensions`, `datasets`, `views`, `metrics` or `technical-metrics`; a file is named after the asset it defines. A business line has one to three levels, as the model store has them.
+`<kind>` is `dimensions`, `datasets`, `views`, `metrics`, `baselines` or `technical-metrics`; a file is named after the asset it defines. A business line has one to three levels, as the model store has them.
 
 The compile service started with `--model-store` on the same directory offers the version as `<business line>/<version>` once its manifest is there. It reads `models` only; `assets` and `releases` beside it are not its concern.
 

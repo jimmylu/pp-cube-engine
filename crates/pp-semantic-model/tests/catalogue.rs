@@ -64,6 +64,7 @@ const DATASET: AssetKind = AssetKind::Dataset;
 const VIEW: AssetKind = AssetKind::View;
 const BUSINESS: AssetKind = AssetKind::BusinessMetric;
 const TECHNICAL: AssetKind = AssetKind::TechnicalMetric;
+const BASELINE: AssetKind = AssetKind::Baseline;
 
 // scenario: P1-CAT-001
 #[test]
@@ -219,7 +220,14 @@ fn a_dimension_named_by_another_asset_exists_and_fits() {
         "/coverage/scope/line_of_business",
         "scope",
     );
-    assert_eq!(findings.len(), 7, "{findings:#?}");
+    // And a baseline that is sliced by it can no longer be asked of the view.
+    assert_finding(
+        &findings,
+        "tm_indemnity_severity",
+        "/baseline/source",
+        "scope",
+    );
+    assert_eq!(findings.len(), 8, "{findings:#?}");
 
     // A parent that leads into a cycle without being part of it is not in a cycle.
     let findings = findings_after(&[
@@ -656,9 +664,12 @@ fn two_business_metrics_are_not_called_the_same() {
 // scenario: P1-CAT-012
 #[test]
 fn everything_is_reported_at_once_in_one_order() {
-    let changes: [Change<'_>; 5] = [
+    let changes: [Change<'_>; 6] = [
         (TECHNICAL, "tm_paid_total", &|d| {
             d["view"] = json!("nowhere")
+        }),
+        (BASELINE, "finance_monthly_2026", &|d| {
+            d["rows"][0]["where"] = json!({ "channel": "DIRECT" })
         }),
         (DIMENSION, "region", &|d| d["parent"] = json!("continent")),
         (BUSINESS, "paid_total", &|d| {
@@ -1116,4 +1127,82 @@ fn another_dataset_is_a_difference_of_place_and_dimensions_are_what_is_compared(
         "only what is a difference of logic is named: {}",
         finding[0].issue.message
     );
+}
+
+// scenario: P1-CAT-017
+#[test]
+fn a_baseline_is_of_a_business_metric_and_can_be_asked_of_what_names_it() {
+    let catalogue = catalogue_of(&documents());
+    let baseline = catalogue.baseline("finance_monthly_2026").unwrap();
+    assert_eq!(
+        (baseline.metric.as_str(), baseline.rows.len()),
+        ("indemnity_severity", 3)
+    );
+    assert_eq!(baseline.rows[1].slice["line_of_business"], "PROPERTY");
+    assert!(baseline.rows[2].slice.is_empty(), "a value for the whole");
+    assert_eq!(catalogue.baselines().count(), 1);
+    let named = catalogue.technical_metric("tm_indemnity_severity").unwrap();
+    assert_eq!(named.baseline.as_ref().unwrap().source, baseline.id);
+
+    const NAME: &str = "finance_monthly_2026";
+    const METRIC: &str = "tm_indemnity_severity";
+    // The baseline itself: its metric, its dimensions and their values.
+    let findings = findings_after(&[(BASELINE, NAME, &|d| {
+        d["rows"][0]["where"] =
+            json!({ "line_of_business": "MARINE", "channel": "DIRECT", "region": "anything" });
+    })]);
+    assert_finding(&findings, NAME, "/rows/0/where/line_of_business", "scope");
+    assert_finding(&findings, NAME, "/rows/0/where/channel", "unresolved");
+    // `region` exists and does not list its values, so any is taken; the view
+    // has a field for it, so it can be asked. `channel` cannot.
+    assert_finding(&findings, METRIC, "/baseline/source", "scope");
+    assert_eq!(findings.len(), 3, "{findings:#?}");
+
+    let findings = findings_after(&[(BASELINE, NAME, &|d| d["metric"] = json!("loss_ratio"))]);
+    assert_finding(&findings, NAME, "/metric", "unresolved");
+    assert_finding(&findings, METRIC, "/baseline/source", "other_metric");
+    assert_eq!(findings.len(), 2, "{findings:#?}");
+
+    // What names a baseline: it is one, of the same business metric.
+    let findings = findings_after(&[(TECHNICAL, METRIC, &|d| {
+        d["baseline"]["source"] = json!("audited_2026")
+    })]);
+    assert_finding(&findings, METRIC, "/baseline/source", "unresolved");
+    assert_eq!(findings.len(), 1);
+    let findings = findings_after(&[(TECHNICAL, "tm_paid_total", &|d| {
+        d["baseline"] = json!({ "source": NAME, "tolerance": 0 });
+    })]);
+    assert_finding(
+        &findings,
+        "tm_paid_total",
+        "/baseline/source",
+        "other_metric",
+    );
+    assert_eq!(
+        findings[0].issue.message,
+        "`finance_monthly_2026` holds values of `indemnity_severity`, and this implements `paid_total`"
+    );
+
+    // Nothing of the baseline within what the implementation covers.
+    for coverage in [
+        json!({ "from": "2026-02-01" }),
+        json!({ "to": "2026-03-30" }),
+        json!({ "scope": { "line_of_business": ["LIABILITY"] }, "to": "2025-12-31" }),
+    ] {
+        let findings =
+            findings_after(&[(TECHNICAL, METRIC, &|d| d["coverage"] = coverage.clone())]);
+        assert_finding(&findings, METRIC, "/baseline/source", "coverage");
+        assert_eq!(findings.len(), 1, "{coverage}: {findings:#?}");
+    }
+    // One row within is enough: the scope leaves the value for the whole and one line.
+    let findings = findings_after(&[(TECHNICAL, METRIC, &|d| {
+        d["coverage"] = json!({ "from": "2026-01-01", "to": "2026-03-31", "scope": { "line_of_business": ["PROPERTY"] } });
+    })]);
+    assert_eq!(findings, []);
+
+    // The same alternative of the metric may name it too, or none.
+    let findings = findings_after(&[(TECHNICAL, "tm_indemnity_severity_known_cause", &|d| {
+        d["baseline"] = json!({ "source": NAME, "tolerance": 0.02 });
+    })]);
+    assert_eq!(findings, []);
 }
