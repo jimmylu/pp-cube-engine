@@ -1,6 +1,6 @@
 # pp-cube-engine
 
-A metric semantic layer, built around a Rust compile kernel. The kernel takes a Cube data model, a query and a context and returns SQL and parameters for Presto, Doris and Druid; it compiles and never executes SQL, and planning is done by upstream `cubesqlplanner`, vendored unmodified. The layer above it defines, releases and serves metrics; only the kernel exists today. The design is `docs/design/semantic-layer.md`.
+A metric semantic layer, built around a Rust compile kernel. The kernel takes a Cube data model, a query and a context and returns SQL and parameters for Presto, Doris and Druid; it compiles and never executes SQL, and planning is done by upstream `cubesqlplanner`, vendored unmodified. The layer above it defines, releases and serves metrics. Of that layer, libraries exist: the meta-model with two tiers of validation (`pp-semantic-model`) and the projection to a Cube model (`pp-semantic-projection`). Nothing yet stores, releases or serves assets. The design is `docs/design/semantic-layer.md`.
 
 This repository is public. Commits, pull requests, issues and notes carry no internal system names, hostnames, credentials or business data. Fixtures use neutral names.
 
@@ -62,8 +62,9 @@ One agent at a time owns a change's branch. Review by a second model is on deman
 | `docs/agents/verification.md` | a check fails, a tool is missing, or you need a tier beyond `ci` |
 | `docs/agents/cube-core.md` | the Cube Core comparison fails, or the upstream pin moves |
 | `docs/agents/skills.md` | choosing a skill for a task |
-| `docs/agents/glossary.md` | a project term is unclear (B0, B1, facade, adapter, golden, scenario, asset, projection) |
+| `docs/agents/glossary.md` | a project term is unclear (B0, B1, facade, adapter, golden, scenario, asset, catalogue, projection, tier) |
 | `docs/design/semantic-layer.md` | working on anything above the kernel: assets, validation, release, projection, the metric service |
+| `docs/design/cn/` | changing a design document: each has a Chinese translation, and a test holds the two to the same headings and version |
 | `docs/agents/release.md` | preparing a release, or changing the release workflow |
 | `docs/agents/launch.md` | setting up or starting an agent session (tokens, local guard) |
 | `vendor/AGENTS.md` | reading upstream code or anything about the upstream pin |
