@@ -1,0 +1,56 @@
+---
+source: crates/pp-semantic-check/tests/checks.rs
+expression: text
+---
+dry_run:technical-metrics/m_collision_paid
+  `m_collision_paid` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_collision_paid"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+dry_run:technical-metrics/m_indemnity_severity
+  `m_indemnity_severity` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_indemnity_severity"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+dry_run:technical-metrics/m_net_of_expenses
+  `m_net_of_expenses` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_net_of_expenses"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+dry_run:technical-metrics/m_paid
+  `m_paid` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_paid"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+dry_run:technical-metrics/m_paid_again
+  `m_paid_again` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_paid_again"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+dry_run:technical-metrics/m_paid_change
+  `m_paid_change` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_paid_change"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+dry_run:technical-metrics/m_paid_per_claim
+  `m_paid_per_claim` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_paid_per_claim"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+dry_run:technical-metrics/m_paid_prior_year
+  `m_paid_prior_year` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_paid_prior_year"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+dry_run:technical-metrics/m_paid_ytd
+  `m_paid_ytd` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_paid_ytd"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+grain:datasets/claim_rows
+  (claim_id) identifies one row of `claim_rows`
+  on warehouse: {"dimensions":["claim_rows.claim_id"],"filters":[{"member":"claim_rows.check__rows","operator":"gt","values":["1"]}],"limit":1,"measures":["claim_rows.check__rows"]}
+grain:datasets/payment_rows
+  (payment_id) identifies one row of `payment_rows`
+  on warehouse: {"dimensions":["payment_rows.payment_id"],"filters":[{"member":"payment_rows.check__rows","operator":"gt","values":["1"]}],"limit":1,"measures":["payment_rows.check__rows"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"payment_rows.paid_at"}]}
+grain:datasets/policy_rows
+  (policy_id) identifies one row of `policy_rows`
+  on warehouse: {"dimensions":["policy_rows.policy_id"],"filters":[{"member":"policy_rows.check__rows","operator":"gt","values":["1"]}],"limit":1,"measures":["policy_rows.check__rows"]}
+grain:datasets/product_rows
+  (product_cd) identifies one row of `product_rows`
+  on warehouse: {"dimensions":["product_rows.product_cd"],"filters":[{"member":"product_rows.check__rows","operator":"gt","values":["1"]}],"limit":1,"measures":["product_rows.check__rows"]}
+baseline:technical-metrics/m_indemnity_severity:1
+  `m_indemnity_severity` from 2026-01-01 to 2026-12-31, loss_line = MOTOR is 2250, as `severity_2026` says
+  on warehouse: {"filters":[{"member":"paid_claims.line_of_business","operator":"equals","values":["MOTOR"]}],"measures":["paid_claims.m_indemnity_severity"],"timeDimensions":[{"dateRange":["2026-01-01","2026-12-31"],"dimension":"paid_claims.paid_at"}]}
+baseline:technical-metrics/m_indemnity_severity:2
+  `m_indemnity_severity` from 2026-01-01 to 2026-12-31, loss_line = LIABILITY is 3000, as `severity_2026` says
+  on warehouse: {"filters":[{"member":"paid_claims.line_of_business","operator":"equals","values":["LIABILITY"]}],"measures":["paid_claims.m_indemnity_severity"],"timeDimensions":[{"dateRange":["2026-01-01","2026-12-31"],"dimension":"paid_claims.paid_at"}]}
+baseline:technical-metrics/m_indemnity_severity:3
+  `m_indemnity_severity` from 2026-01-01 to 2026-12-31 is 1950, as `severity_2026` says
+  on warehouse: {"measures":["paid_claims.m_indemnity_severity"],"timeDimensions":[{"dateRange":["2026-01-01","2026-12-31"],"dimension":"paid_claims.paid_at"}]}
+primary:technical-metrics/m_paid_again
+  `m_paid_again` returns what the primary `m_paid` returns, month by month
+  on warehouse: {"measures":["paid_claims.m_paid"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+  on warehouse: {"measures":["paid_claims.m_paid_again"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}

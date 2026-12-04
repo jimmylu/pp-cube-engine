@@ -627,7 +627,7 @@ pub struct BaselineRow {
 }
 
 /// The days from `from` to `to`, both included.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Period {
     pub from: String,
