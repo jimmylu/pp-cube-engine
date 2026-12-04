@@ -2,13 +2,15 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 版本 | 0.7，公开版 |
+| 版本 | 0.8，公开版 |
 | 日期 | 2026-12-04 |
 | 状态 | 按已建成的样子描述内核。讲到语义层其余部分的地方，会说明哪些是设计、哪些已经存在 |
 
 > 本文为英文原文 [Engine kernel design](../engine-kernel.md) 的中文翻译。
 
 本文是[引擎设计](engine-design_cn.md)的延续，该文的第 0 至 4 章在前；小于 5 的章节号都在那份文档里。内核周围的那一层在[语义层设计](semantic-layer_cn.md)中描述。
+
+**0.8 中的变化**：第十个 crate，`pp-semantic-execute`，项目中第一段与引擎对话的代码（5.1、5.3、第 7 章）。
 
 **0.7 中的变化**：第九个 crate，`pp-semantic-release`（5.1、5.3）。
 
@@ -39,6 +41,7 @@ flowchart TB
     SM["pp-semantic-model<br/>元模型 · 第 1、2 层校验"]
     SP["pp-semantic-projection<br/>资产到 Cube 模型和绑定文件"]
     SR["pp-semantic-release<br/>资产文件到存储中的一个模型版本"]
+    SX["pp-semantic-execute<br/>在引擎上执行一条已编译的语句"]
   end
 
   V["pp-cube-conformance<br/>执行用例与清单（manifest）"]
@@ -60,6 +63,8 @@ flowchart TB
   SP --> M
   SR --> SP
   SR -->|"写入服务所读取的模型版本"| S
+  SX --> C
+  SX -->|"一条已编译的语句 · 返回行"| OLAP
   V --> C
   V --> SP
   CL -->|"自己执行 SQL"| OLAP
@@ -88,7 +93,8 @@ pp-cube-engine/
 │   ├── pp-cube-conformance      shared execution cases and their manifests, a domain scenario, cases on a projected model
 │   ├── pp-semantic-model        the semantic layer's meta-model and the first two tiers of its validation
 │   ├── pp-semantic-projection   semantic assets to a Cube model and a binding file
-│   └── pp-semantic-release      asset files to a model version the service loads; the tool ppcube-release
+│   ├── pp-semantic-release      asset files to a model version the service loads; the tool ppcube-release
+│   └── pp-semantic-execute      one compiled statement on an engine, and its rows: Presto and Druid
 ├── templates/                   dialect templates (data files): presto · doris · druid
 ├── clients/                     Java and Python clients, stubs generated from the service contract
 ├── examples/                    an insurance portal with a Java and a Python back end, and a model store
@@ -112,9 +118,10 @@ pp-cube-engine/
 | `pp-semantic-model` | `pp-cube-model`，为了过滤运算符 |
 | `pp-semantic-projection` | `pp-semantic-model`、`pp-cube-model`；门面仅在它的测试中 |
 | `pp-semantic-release` | `pp-semantic-projection`、`pp-semantic-model`、`pp-cube-model`，以及用于计算模型摘要的 `pp-cube-compile`；服务仅在它的测试中 |
+| `pp-semantic-execute` | `pp-cube-compile`，因为它接收编译结果 |
 | `pp-cube-conformance` | `pp-cube-compile`、`pp-cube-model`，以及 `pp-semantic-model` 和 `pp-semantic-projection`，用于投影模型上的用例 |
 
-`pp-semantic-model` 和 `pp-semantic-projection` 是不读任何文件的库。`pp-semantic-release` 读取一个业务线的资产文件，并把一个模型版本写到服务的存储能找到的地方；它与服务共享那个目录，不共享代码。语义层的其余部分（编写、发布、规划、权限执行、执行、执行依据）在[语义层设计](semantic-layer_cn.md)中设计，并将加入同一个工作区。
+`pp-semantic-model` 和 `pp-semantic-projection` 是不读任何文件的库。`pp-semantic-release` 读取一个业务线的资产文件，并把一个模型版本写到服务的存储能找到的地方；它与服务共享那个目录，不共享代码。`pp-semantic-execute` 接收一个编译结果和一个连接，返回行，支持 Presto 和 Druid；工作区里还没有任何东西调用它，内核仍然不与任何引擎对话。语义层的其余部分（编写、发布、规划、权限执行、执行、执行依据）在[语义层设计](semantic-layer_cn.md)中设计，并将加入同一个工作区。
 
 ## 6 各 crate 的设计
 
@@ -356,7 +363,7 @@ impl PreparedModel {
 | 结构化查询 → Cube 查询 | 指标服务：按标识符给出定义、实现选择、可用维度、相对时段到绝对日期 | — | 没有。由调用方编写 Cube 查询 |
 | 权限结论 → 行级过滤器 | 指标服务负责执行；结论来自外部服务 | 把过滤器追加为顶层条件 | 内核的部分。过滤器由调用方提供 |
 | 编译 | 调用 | 完成 | 有 |
-| 执行 SQL | 执行组件通过引擎适配器：绑定参数、应用会话属性、不改写 SQL | — | 没有。由调用方执行；示例和工具包演示了做法 |
+| 执行 SQL | 执行组件通过引擎适配器：绑定参数、应用会话属性、不改写 SQL | — | 有一个库 `pp-semantic-execute`，对 Presto 和 Druid 上的单条语句做到这一点。还没有任何组件用它为调用方执行：仍由调用方执行；示例和工具包演示了做法 |
 | 结果处理、输出控制、执行依据 | 完成 | 提供列信息、用到的 cube 和表、fingerprint | 内核的部分 |
 | 需要多个查询的特性，比如 `compareDateRange` | 拆成多次编译并合并结果 | — | 没有 |
 

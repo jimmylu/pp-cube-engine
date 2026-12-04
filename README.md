@@ -25,7 +25,9 @@ projection to the Cube model the kernel compiles
 ([crates/pp-semantic-projection](crates/pp-semantic-projection/README.md)); and a
 release, which writes the asset files of a business line as a model version
 the service loads
-([crates/pp-semantic-release](crates/pp-semantic-release/README.md)). Nothing
+([crates/pp-semantic-release](crates/pp-semantic-release/README.md)). A
+library runs one compiled statement on Presto or Druid
+([crates/pp-semantic-execute](crates/pp-semantic-execute/README.md)). Nothing
 yet approves a release or serves a metric.
 Implemented behaviour is recorded in [openspec/specs](openspec/specs).
 

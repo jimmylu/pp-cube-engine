@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.10, public edition |
+| Version | 0.11, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -470,7 +470,7 @@ One Rust workspace. Existing crates are kept as they are; new crates depend on e
 | Entry | Service API (authoring, release, serving); authoring tools over MCP; client libraries; in-browser validation | The compile service `pp-cube-service` (gRPC: compile, validate a model, metadata, model versions) and the Java and Python clients exist; the rest is new |
 | Authoring | Meta-model and schema generation; three-tier validator; change units, difference, impact; metadata and profile reading | The meta-model, its JSON Schema and tiers 1 and 2 exist as `pp-semantic-model`; the rest is new |
 | Release | Admission and evaluation; snapshot; projection to the Cube model and to the context service | Projection to the Cube model and the binding file exist as `pp-semantic-projection`; a release from asset files to a model version the compile service offers exists as `pp-semantic-release`, without admission, approval or switching (8.2); the rest is new |
-| Serving | Query check and planning; permission enforcement; engine adapters; execution basis | New. The example's back ends and the integration kit show the chain end to end by hand: compile, execute, row-level filters |
+| Serving | Query check and planning; permission enforcement; engine adapters; execution basis | New. The example's back ends and the integration kit show the chain end to end by hand: compile, execute, row-level filters. Executing one compiled statement on Presto or Druid exists as a library, `pp-semantic-execute` |
 | Compile kernel | `pp-cube-compile`, `pp-cube-adapter`, `pp-cube-dialect`, `pp-cube-model`; hosted by `pp-cube-service` | Exists |
 | Verification | Conformance cases (`pp-cube-conformance`), engine tiers, comparison with Cube Core, integration kit | Exists; the cases include a projected model |
 
@@ -524,7 +524,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet.
 
 ## 10 Decisions
 
