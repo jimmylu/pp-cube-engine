@@ -3,21 +3,25 @@
 | Term | Meaning here |
 | --- | --- |
 | Contract | The input and output formats the kernel accepts and returns: Cube's data model format, Cube's query format, and the compile result. Narrowed to a baseline, not extended. |
-| Baseline | The set of Cube features the kernel supports. It has two levels. It describes the kernel only. |
+| Baseline | The set of Cube features the kernel supports. It has two levels. It describes the kernel only. Not the asset of that name: see Baseline asset. |
 | B0 | Baseline level 0: single-cube aggregation, filtered measures, ratios, many-to-one joins, filters and time ranges. The SQL is one flat `SELECT`. |
 | B1 | Baseline level 1: multi-fact queries, time shifts, period-to-date, views, detail queries. The SQL uses common table expressions. |
 | Kernel | The compile kernel: the crates `pp-cube-compile`, `pp-cube-adapter`, `pp-cube-dialect` and `pp-cube-model`. A pure function from model, query and context to SQL and parameters. No IO, no credentials, no session state. |
-| Semantic layer | What the project is becoming: defining, releasing and serving metrics, with the kernel as one step inside. Designed in `docs/design/semantic-layer.md`. Three crates of it exist: `pp-semantic-model`, `pp-semantic-projection` and `pp-semantic-release`. Nothing yet approves a release or serves a metric. |
+| Semantic layer | What the project is becoming: defining, releasing and serving metrics, with the kernel as one step inside. Designed in `docs/design/semantic-layer.md`. Five crates of it exist: `pp-semantic-model`, `pp-semantic-projection`, `pp-semantic-release`, `pp-semantic-execute` and `pp-semantic-check`. Nothing yet approves a release or serves a metric. |
 | Phase | One step of the order of work in the design, P1 to P5. For the layer above the kernel it is what a baseline level is for the kernel, and the level of its scenario ids: `P1-PROJ-002`. |
-| Asset | One authoritative definition of the semantic layer, one file: a dimension, a logical dataset, an analysis view, a business metric or a technical metric. |
+| Asset | One authoritative definition of the semantic layer, one file: a dimension, a logical dataset, an analysis view, a business metric, a baseline or a technical metric. |
 | Analysis view | The asset that says which measures and fields of which datasets are offered together. Projected to a Cube view. |
 | Business metric | A dictionary entry: what the business means by a metric, in words. Nothing in it is parsed. |
 | Technical metric | An implementation of one business metric, configured on the measures of a view: an expression, filters, shifts in time. |
+| Baseline asset | Expected values of one business metric, each for a period and a slice by dimensions, copied from a source people trust. An asset file that defines nothing and is not projected. A technical metric names one with a tolerance, and a data check compares the two. |
 | Catalogue | Loaded assets taken together, one for each kind and id. Its check is the second tier of validation. |
-| Tier | A level of validation of assets. 1: what one document shows by itself. 2: what holds between assets, in a catalogue. 3: what needs an engine; not built. |
+| Tier | A level of validation of assets. 1: what one document shows by itself. 2: what holds between assets, in a catalogue. 3: what needs an engine: the data checks. |
+| Data check | One question of the third tier, asked of an engine as a Cube query the kernel compiled (`pp-semantic-check`, the tool `ppcube-check`): a dry run, the grain of a dataset, the key of a join, a metric against its baseline, an alternative implementation against the primary. Built for Presto and Druid. |
+| Check report | What a run of the data checks wrote: the digest of the asset files it checked, and each check as passed, failed or not run. Not run is never passed. A release keeps the report if it is of the same files, and with `--require-checks` is made only when every check ran and passed. |
+| Execution | Running one statement the kernel compiled on an engine and returning its rows (`pp-semantic-execute`): Presto and Druid over HTTP, Doris not yet. The kernel itself still executes nothing. |
 | Projection | Generating the kernel's Cube model from the assets of a catalogue (`pp-semantic-projection`). Its result must be a valid Cube model, and Cube Core is given one in the engine checks. Also, as designed: sending released content to the context service, one way. |
 | Binding file | Beside a projected model: for each business metric, its technical metrics and the members that stand for them. The metric service is to read it; the kernel does not. |
-| Release | Writing the assets of one business line, checked and projected, as a version in the repository (`pp-semantic-release`, the tool `ppcube-release`): `releases/<version>/` with a record, the binding file and the definitions, and `models/<version>/`, which the compile service loads. Written once; no approval stands in front of it yet. |
+| Release | Writing the assets of one business line, checked and projected, as a version in the repository (`pp-semantic-release`, the tool `ppcube-release`): `releases/<version>/` with a record, the binding file and the definitions, and `models/<version>/`, which the compile service loads. Written once; it can require the check report; no approval stands in front of it yet. |
 | Snapshot | What a release produces, immutable: the definitions, the projected Cube model, the binding file and digests. Switching replicas to one as a whole, and rolling back, are designed and not built. |
 | Upstream | Cube's repository at the pinned commit, in `vendor/cube`. |
 | Planner | Upstream's `cubesqlplanner` crate: semantic planning and SQL generation. Not thread-safe. |

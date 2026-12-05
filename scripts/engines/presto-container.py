@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Provision one disposable, pinned Presto engine and execute the live-compiled manifest."""
+"""Provision one disposable, pinned Presto engine, execute the live-compiled manifest on it,
+and run the engine tests of the crates above the kernel."""
 import importlib.util
 import json
 import re
@@ -20,13 +21,25 @@ SMOKE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SMOKE)
 
 
+# How many engine tests the last run passed; the evidence line states it.
+PASSED = {'engine_tests': 0}
+
+
+def suite(endpoint, cases, session, verify=SMOKE.verify_manifest, tests=SMOKE.MANIFEST.engine_tests):
+    """The manifest, then the engine tests on the same engine with their fixture loaded again."""
+    verify(endpoint, cases, session)
+    print('Presto container: running the engine tests of the crates above the kernel', flush=True)
+    PASSED['engine_tests'] = tests(
+        'presto', endpoint, cases, lambda statement: SMOKE.execute(endpoint, statement, 60, (), session))
+
+
 def docker(*args, input=None, timeout=60):
     result = subprocess.run(['docker', *args], input=input, text=True, capture_output=True,
                             timeout=timeout, check=True)
     return (result.stdout + (result.stderr if args[0] == 'logs' else '')).strip()
 
 
-def run(cases, session=None, command=docker, verify=SMOKE.verify_manifest, pause=time.sleep):
+def run(cases, session=None, command=docker, verify=suite, pause=time.sleep):
     """Only remove the uniquely named container created by this invocation."""
     command('info', '--format', '{{.ServerVersion}}', timeout=15)
     print('Presto container: pulling pinned amd64 image', flush=True)
@@ -123,8 +136,9 @@ def main():
             subprocess.SubprocessError, SMOKE.http.client.HTTPException) as error:
         print('check engines-container: FAILED — ' + SMOKE.failure_category(error), file=sys.stderr)
         return 1
-    print('check engines-container: PASSED — Presto %s, %d live-compiled manifest cases (%s)'
-          % (VERSION.split('-')[0], len(cases), SMOKE.MANIFEST.scenarios(cases)))
+    print('check engines-container: PASSED — Presto %s, %d live-compiled manifest cases (%s)%s'
+          % (VERSION.split('-')[0], len(cases), SMOKE.MANIFEST.scenarios(cases),
+             SMOKE.MANIFEST.engine_tests_evidence(PASSED['engine_tests'])))
     return 0
 
 

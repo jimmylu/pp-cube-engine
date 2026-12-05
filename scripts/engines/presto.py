@@ -30,7 +30,7 @@ SAFE_FAILURES = frozenset({
     'nextUri must remain on the configured origin', 'Presto returned a query error',
     'result columns changed between pages', 'unexpected result size',
     'result differs from the case expectation', 'unexpected engine version',
-})
+}) | MANIFEST.ENGINE_TEST_FAILURES
 
 
 def failure_category(error):

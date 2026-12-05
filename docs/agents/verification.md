@@ -17,6 +17,14 @@ executes the cases its dialect compiles and compares each with Cube Core's Druid
 dialect; see [druid-container.md](druid-container.md). `engines` exits 2
 without PRESTO_URL, which is not a passing result. The container modes need a Docker
 daemon and the pinned Rust toolchain and provision their own fixtures.
+
+The Presto and Druid container tiers then run, on the same engine, the engine tests of
+the crates above the kernel that speak to an engine: `tests/engines.rs` of
+`pp-semantic-execute` and `pp-semantic-check` (P1-RUN-006, P1-CHK-006). `cargo test`
+ignores those tests, so these tiers are where they run; the evidence line states how
+many passed. A failure names the test and nothing it printed. Doris has no such tests
+until something executes on it. To run them by hand, start the engines, load the
+fixture of the case `sl_paid_by_line` and follow the first lines of either file.
 ## Build checks
 
 `scripts/check.sh image` builds the service image and verifies a container made from

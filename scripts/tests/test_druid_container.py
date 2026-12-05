@@ -357,5 +357,33 @@ class ProtocolTests(unittest.TestCase):
             runner.MANIFEST.validated(manifest, 'druid', runner.MANIFEST.CASE_KEYS)
 
 
+class EngineTestsTests(unittest.TestCase):
+    def test_they_run_after_the_manifest_with_the_tier_loader_and_enter_the_evidence(self):
+        order, loaded = [], []
+
+        def tests(engine, endpoint, cases, load):
+            order.append(engine)
+            load('REPLACE one')
+            return 2
+
+        runner.PROGRESS.clear()
+        runner.everything('http://127.0.0.1:1', [case()], SESSION, None,
+                          lambda *arguments: order.append('manifest'), tests,
+                          lambda endpoint, statement: loaded.append((endpoint, statement)))
+        self.assertEqual(order, ['manifest', 'druid'])
+        self.assertEqual(loaded, [('http://127.0.0.1:1', 'REPLACE one')])
+        self.assertEqual(runner.PROGRESS['engine_tests'], 2)
+
+    def test_a_failure_is_reported_at_its_stage_without_a_case(self):
+        def tests(*arguments):
+            raise ValueError('engine tests failed')
+
+        runner.PROGRESS.clear()
+        with self.assertRaises(ValueError) as raised:
+            runner.everything('http://127.0.0.1:1', [case()], SESSION, None,
+                              lambda *arguments: runner.PROGRESS.update(case='equals'), tests)
+        self.assertEqual(runner.failure(raised.exception), 'engine tests failed at stage=engine-tests')
+
+
 if __name__ == '__main__':
     unittest.main()

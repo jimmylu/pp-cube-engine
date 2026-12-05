@@ -117,5 +117,74 @@ class LifecycleTests(unittest.TestCase):
             self.assertNotIn('rm', [args[0] for args, _ in calls])
 
 
+class EngineTestsTests(unittest.TestCase):
+    """The engine tests of the crates above the kernel, as both container tiers run them."""
+    manifest = runner.SMOKE.MANIFEST
+    CASES = [{'name': 'other', 'fixture': ['CREATE other']},
+             {'name': manifest.ENGINE_TEST_FIXTURE, 'fixture': ['DROP t', 'CREATE t']}]
+
+    def outcome(self, outputs, cases=None, codes=None):
+        loaded, runs, reported = [], [], []
+
+        def run(argv, **kwargs):
+            runs.append((argv, kwargs))
+            index = len(runs) - 1
+            return subprocess.CompletedProcess(argv, (codes or [0, 0])[index], stdout=outputs[index])
+
+        count = self.manifest.engine_tests('presto', 'http://127.0.0.1:1', cases or self.CASES,
+                                           loaded.append, run, reported.append)
+        return count, loaded, runs, reported
+
+    def test_the_fixture_is_loaded_and_each_crate_is_tested_on_the_named_engine(self):
+        ok = 'running 2 tests\ntest presto_runs ... ok\ntest druid_runs ... ignored\n'
+        count, loaded, runs, reported = self.outcome([ok, 'test a::on_presto ... ok\ntest b ... ok\n'])
+        self.assertEqual((count, loaded, reported), (3, ['DROP t', 'CREATE t'], []))
+        self.assertEqual([argv[argv.index('-p') + 1] for argv, _ in runs], list(self.manifest.ENGINE_TESTS))
+        for argv, kwargs in runs:
+            self.assertEqual(argv[-4:], ('engines', '--', '--ignored', 'presto'))
+            self.assertIn('--locked', argv)
+            self.assertEqual(kwargs['env']['PPCUBE_PRESTO_URL'], 'http://127.0.0.1:1')
+            # What a test prints is kept out of the evidence.
+            self.assertEqual(kwargs['stderr'], subprocess.DEVNULL)
+
+    def test_a_failure_names_the_test_and_nothing_it_printed(self):
+        output = "test presto_runs ... FAILED\nthread panicked: secret value 42\n"
+        with self.assertRaisesRegex(ValueError, '^engine tests failed$'):
+            self.outcome([output], codes=[101])
+        reported = []
+        run = lambda argv, **kwargs: subprocess.CompletedProcess(argv, 101, stdout=output)
+        with self.assertRaises(ValueError):
+            self.manifest.engine_tests('presto', 'http://127.0.0.1:1', self.CASES, lambda _: None, run,
+                                       reported.append)
+        self.assertEqual(reported, ['engine test failed: pp-semantic-execute presto_runs'])
+        # A build that fails has no test lines and is a failure all the same.
+        with self.assertRaisesRegex(ValueError, '^engine tests failed$'):
+            self.outcome([''], codes=[101])
+
+    def test_no_test_and_no_fixture_are_not_a_pass(self):
+        with self.assertRaisesRegex(ValueError, '^engine tests did not run$'):
+            self.outcome(['running 0 tests\n'])
+        with self.assertRaisesRegex(ValueError, '^engine tests need their fixture$'):
+            self.outcome([], cases=[{'name': 'other', 'fixture': ['CREATE other']}])
+        for message in self.manifest.ENGINE_TEST_FAILURES:
+            self.assertEqual(runner.SMOKE.failure_category(ValueError(message)), message)
+
+    def test_the_presto_tier_runs_them_after_the_manifest_and_states_the_count(self):
+        order = []
+        runner.suite('http://127.0.0.1:1', self.CASES, SESSION,
+                     lambda *arguments: order.append('manifest'),
+                     lambda engine, endpoint, cases, load: order.append(engine) or 2)
+        self.assertEqual(order, ['manifest', 'presto'])
+        self.assertEqual(runner.PASSED['engine_tests'], 2)
+        self.assertEqual(self.manifest.engine_tests_evidence(2),
+                         '; 2 engine tests of pp-semantic-execute, pp-semantic-check (P1-RUN-006, P1-CHK-006)')
+        # A manifest that fails stops the run before any test.
+        def failing(*arguments):
+            raise ValueError('result differs from the case expectation')
+        with self.assertRaises(ValueError):
+            runner.suite('http://127.0.0.1:1', self.CASES, SESSION, failing,
+                         lambda *arguments: self.fail('tests ran'))
+
+
 if __name__ == '__main__':
     unittest.main()
