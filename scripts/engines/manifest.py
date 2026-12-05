@@ -1,5 +1,6 @@
 """The live-compiled execution manifest of pp-cube-conformance, shared by the engine tiers."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -12,6 +13,14 @@ SOURCE_KEYS = {'query', 'timezone', 'security_filters'}
 # or its SQL differs. Stated by the case; absent means equal.
 RELATION_KEY = 'cube_core'
 RELATIONS = ('refuses', 'differs')
+# The crates above the kernel that speak to an engine. Each has `tests/engines.rs`, whose
+# tests are ignored by `cargo test` and named after the engine they need.
+ENGINE_TESTS = ('pp-semantic-execute', 'pp-semantic-check')
+ENGINE_TEST_SCENARIOS = 'P1-RUN-006, P1-CHK-006'
+# The case whose fixture those tests read: the insurance tables of the semantic layer.
+ENGINE_TEST_FIXTURE = 'sl_paid_by_line'
+ENGINE_TEST_FAILURES = frozenset({
+    'engine tests need their fixture', 'engine tests failed', 'engine tests did not run'})
 
 
 def emitter(dialect):
@@ -66,6 +75,41 @@ def compiled_sources(dialect, emit=subprocess.run):
     for case, relation in zip(cases, relations):
         case[RELATION_KEY] = relation
     return cases, session, model, data_sources
+
+
+def engine_tests(engine, endpoint, cases, load, run=subprocess.run, report=print):
+    """Runs the engine tests of the crates above the kernel on an engine that is up.
+
+    `load` executes one fixture statement there. The engine is the disposable one of this
+    run, and the tests read nothing but the fixture; still only test names and counts are
+    reported, never what a test printed. Returns how many tests passed."""
+    fixture = next((case['fixture'] for case in cases if case['name'] == ENGINE_TEST_FIXTURE), None)
+    if not fixture:
+        raise ValueError('engine tests need their fixture')
+    for statement in fixture:
+        load(statement)
+    environment = dict(os.environ)
+    environment['PPCUBE_%s_URL' % engine.upper()] = endpoint
+    total = 0
+    for package in ENGINE_TESTS:
+        result = run(('cargo', 'test', '--locked', '-p', package, '--test', 'engines', '--',
+                      '--ignored', engine), cwd=ROOT, env=environment, text=True,
+                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=1800)
+        outcomes = re.findall(r'^test ([A-Za-z0-9_:]+) \.\.\. (ok|FAILED)$', result.stdout, re.M)
+        failed = [name for name, outcome in outcomes if outcome == 'FAILED']
+        for name in failed:
+            report('engine test failed: %s %s' % (package, name))
+        if failed or result.returncode != 0:
+            raise ValueError('engine tests failed')
+        if not outcomes:
+            # A filter that matches nothing passes; that is not a test that passed.
+            raise ValueError('engine tests did not run')
+        total += len(outcomes)
+    return total
+
+
+def engine_tests_evidence(count):
+    return '; %d engine tests of %s (%s)' % (count, ', '.join(ENGINE_TESTS), ENGINE_TEST_SCENARIOS)
 
 
 def scenarios(cases):

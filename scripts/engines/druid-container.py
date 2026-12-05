@@ -48,7 +48,7 @@ SAFE_FAILURES = CUBE.SAFE_FAILURES | frozenset({
     'Cube Core answers a case stated as refused',
     'Cube Core SQL equals the kernel in a case stated as different',
     'Cube Core SQL stated as failing runs on Druid',
-})
+}) | MANIFEST.ENGINE_TEST_FAILURES
 # Where a run stopped, for the fixed failure line: a stage and a public case name.
 PROGRESS = {}
 
@@ -260,6 +260,14 @@ def suite(endpoint, cases, session, cube=None, run=execute, fixture=load, ask=No
             raise ValueError('result differs from the case expectation')
 
 
+def everything(endpoint, cases, session, cube=None, verify=suite, tests=MANIFEST.engine_tests, fixture=load):
+    """The manifest, then the engine tests on the same engine with their fixture loaded again."""
+    verify(endpoint, cases, session, cube)
+    PROGRESS.update(stage='engine-tests', case='')
+    print('Druid container: running the engine tests of the crates above the kernel', flush=True)
+    PROGRESS['engine_tests'] = tests('druid', endpoint, cases, lambda statement: fixture(endpoint, statement))
+
+
 def script():
     """Every Druid service and its ZooKeeper in the one container, by the image's own scripts."""
     conf = 'conf/druid/single-server/nano-quickstart'
@@ -302,7 +310,7 @@ def ready(endpoint, ask=call, pause=time.sleep, attempts=120):
         raise ValueError('unexpected engine version')
 
 
-def run(cases, session, model=None, data_sources=(), command=docker, verify=suite, await_ready=ready,
+def run(cases, session, model=None, data_sources=(), command=docker, verify=everything, await_ready=ready,
         start_cube=None):
     """Only remove the uniquely named containers created by this invocation."""
     start_cube = start_cube or CUBE.start_cube
@@ -373,8 +381,9 @@ def main():
     except Exception as error:
         print('check druid-container: FAILED — ' + failure(error), file=sys.stderr)
         return 1
-    print('check druid-container: PASSED — Druid %s, %d live-compiled manifest cases (%s)%s'
+    print('check druid-container: PASSED — Druid %s, %d live-compiled manifest cases (%s)%s%s'
           % (VERSION, len(cases), MANIFEST.scenarios(cases),
+             MANIFEST.engine_tests_evidence(PROGRESS.get('engine_tests', 0)),
              '; Cube Core %s Druid SQL and parameters equal the kernel\'s but for Cube\'s default '
              'row limit%s (%s)' % (CUBE.CUBE_VERSION, beyond(cases), COMPARISON) if comparing else
              '; Cube Core comparison not run'))
