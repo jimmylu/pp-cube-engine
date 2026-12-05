@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.13, public edition |
+| Version | 0.14, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -348,7 +348,7 @@ A difference of place is what a second implementation usually is: the same quant
 | An alternative that differs in logic | An exception. It states the difference in its own words, in `deviation`; without that it is refused, with the computed differences. Both are shown to the reviewer and carried in the binding file |
 | A `deviation` where no difference of logic is computed, or on the primary | Refused: the words would say more than the definitions |
 | Two implementations whose coverage overlaps | Their priorities differ, so the choice is determined |
-| An alternative whose coverage overlaps the primary's | The two are reconciled there by a data check of tier 3. A release does not yet require its report |
+| An alternative whose coverage overlaps the primary's | The two are reconciled there by a data check of tier 3. A release requires the report when it is told to (8.2) |
 
 A deprecated implementation serves nothing and is not compared.
 
@@ -521,6 +521,7 @@ As built, a business line holds three things side by side in the repository:
 <business line>/assets/<kind>/<id>.yaml            what people and agents write
 <business line>/releases/<version>/release.json    what was released: each asset by version and digest, the model's digest
                                   /bindings.json   the binding file (4.4)
+                                  /checks.json     the report of the data checks (5.4), if one was given
                                   /assets/…        the definitions, as they were at the release
 <business line>/models/<version>/cubes/<cube>.yml  the projected Cube model,
                                 /views/<view>.yml  which the compile service reads
@@ -529,7 +530,9 @@ As built, a business line holds three things side by side in the repository:
 
 The model store was built to read `models` and to leave what lies beside it alone; a version directory there admits only the Cube model's files. So the definitions and the binding file of a snapshot are recorded beside `models`, under `releases`, and the model directory stays what it was.
 
-A release is a function of the asset files: the same files give the same release, byte for byte. A version is written once and never replaced. What was released is recorded first, the model after it and the model's manifest last, so a release that is interrupted is not offered by the compile service. `ppcube-release check` validates and projects without writing; `ppcube-release release` writes.
+A release is a function of the asset files and, if one is given, of the report of their data checks: the same files give the same release, byte for byte. A version is written once and never replaced. What was released is recorded first, the model after it and the model's manifest last, so a release that is interrupted is not offered by the compile service. `ppcube-release check` validates and projects without writing; `ppcube-release release` writes.
+
+A release takes the report of the data checks as a file (`--checks`). It reaches no engine itself, so it can be made where no engine is. The report names the asset files it checked by one digest; a report of other files is refused, since what a release keeps has to be of what it releases. The report is kept as it was given, and the record says how many checks passed, failed and did not run, or that there was no report. With `--require-checks` there is a release only with a report in which every check ran and passed. That is a switch for now: until approval exists, whoever releases decides whether to set it, and the record says whether it was set. It is a control of the procedure and not a defence: whoever can write the assets can write a report.
 
 What a release is not yet: there is no change unit, no approval and no admission check in front of it, so the asset files in the repository are what is released; it writes to a directory tree, such as a mounted share, and not yet to a bucket by the S3 protocol, which the compile service already reads; and replicas pick a new version up by following the store, with no switching as a whole and no rollback beyond naming an earlier version.
 
@@ -557,7 +560,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is. The data checks of tier 3 exist as `pp-semantic-check` for Presto and Druid: dry runs, unique grains, join keys, baselines and the primary implementation (5.4). A release does not ask for their report yet.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is. The data checks of tier 3 exist as `pp-semantic-check` for Presto and Druid: dry runs, unique grains, join keys, baselines and the primary implementation (5.4). A release keeps their report and, when it is told to, requires that every check ran and passed (8.2).
 
 ## 10 Decisions
 

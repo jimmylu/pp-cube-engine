@@ -213,6 +213,7 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
     "digest": "sha256:27ff78cedcf4265098d3941a6fcc40f20a669f68a777818a6b23e28ff885af4a",
     "path": "bindings.json"
   },
+  "checks": null,
   "model": {
     "digest": "sha256:b74ffa94b06be16f4cc584a87fc75fc95cbd716661912dfe06491f710cd5d796",
     "path": "models/2026-12"
