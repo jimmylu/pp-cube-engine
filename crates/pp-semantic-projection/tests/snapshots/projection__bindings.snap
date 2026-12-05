@@ -318,5 +318,27 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
         }
       ]
     }
+  },
+  "dimensions": {
+    "accounting_date": {
+      "name": "Accounting date",
+      "type": "time"
+    },
+    "line_of_business": {
+      "name": "Line of business",
+      "type": "categorical"
+    },
+    "payment_type": {
+      "name": "Payment type",
+      "type": "categorical"
+    },
+    "region": {
+      "name": "Region",
+      "type": "categorical"
+    },
+    "report_date": {
+      "name": "Report date",
+      "type": "time"
+    }
   }
 }

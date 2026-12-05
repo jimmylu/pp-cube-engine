@@ -1395,6 +1395,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pp-semantic-metric"
+version = "0.2.0"
+dependencies = [
+ "insta",
+ "pp-cube-compile",
+ "pp-cube-model",
+ "pp-semantic-model",
+ "pp-semantic-projection",
+ "pp-semantic-release",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pp-semantic-model"
 version = "0.2.0"
 dependencies = [

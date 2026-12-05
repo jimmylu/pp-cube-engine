@@ -1,0 +1,109 @@
+---
+source: crates/pp-semantic-metric/tests/plan.rs
+expression: "format!(\"{:#}\", serde_json::to_value(&plan).unwrap())"
+---
+{
+  "columns": [
+    {
+      "id": "line_of_business",
+      "kind": "dimension",
+      "member": "claims_overview.line_of_business"
+    },
+    {
+      "id": "region",
+      "kind": "dimension",
+      "member": "claims_overview.region_cd"
+    },
+    {
+      "id": "accounting_date",
+      "kind": "time",
+      "member": "claims_overview.paid_at"
+    },
+    {
+      "id": "paid_total",
+      "kind": "metric",
+      "member": "claims_overview.tm_paid_total"
+    }
+  ],
+  "considered": [
+    {
+      "outcome": "chosen",
+      "priority": 0,
+      "role": "primary",
+      "technical_metric": "tm_paid_total",
+      "version": 1
+    },
+    {
+      "outcome": "does_not_fit",
+      "priority": -5,
+      "reasons": [
+        {
+          "code": "scope_not_covered",
+          "dimension": "line_of_business",
+          "values": [
+            "MOTOR",
+            "PROPERTY"
+          ]
+        }
+      ],
+      "role": "alternative",
+      "technical_metric": "tm_paid_total_fast",
+      "version": 1
+    }
+  ],
+  "implementation": {
+    "data_source": "warehouse",
+    "definition": "sum(claim_payments.paid_amount) by accounting_date",
+    "dimensions": {
+      "accounting_date": "claims_overview.paid_at",
+      "line_of_business": "claims_overview.line_of_business",
+      "payment_type": "claims_overview.payment_type",
+      "region": "claims_overview.region_cd",
+      "report_date": "claims_overview.reported_at"
+    },
+    "exactness": "exact",
+    "freshness": "daily",
+    "grain": "detail",
+    "member": "claims_overview.tm_paid_total",
+    "priority": 0,
+    "role": "primary",
+    "technical_metric": "tm_paid_total",
+    "time": "claims_overview.paid_at",
+    "time_required": false,
+    "version": 1,
+    "view": "claims_overview"
+  },
+  "metric": "paid_total",
+  "metric_version": 1,
+  "name": "Paid",
+  "query": {
+    "dimensions": [
+      "claims_overview.line_of_business",
+      "claims_overview.region_cd"
+    ],
+    "filters": [
+      {
+        "member": "claims_overview.payment_type",
+        "operator": "notEquals",
+        "values": [
+          "EXPENSE"
+        ]
+      }
+    ],
+    "limit": 100,
+    "measures": [
+      "claims_overview.tm_paid_total"
+    ],
+    "timeDimensions": [
+      {
+        "dateRange": [
+          "2026-01-01",
+          "2026-03-31"
+        ],
+        "dimension": "claims_overview.paid_at",
+        "granularity": "month"
+      }
+    ]
+  },
+  "timezone": "UTC"
+}
