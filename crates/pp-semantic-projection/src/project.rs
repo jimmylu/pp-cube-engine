@@ -16,7 +16,7 @@ use pp_semantic_model::{
 };
 use serde_json::json;
 
-use crate::bindings::{Bindings, Implementation, MetricBinding};
+use crate::bindings::{Bindings, DimensionBinding, Implementation, MetricBinding};
 use crate::condition::condition;
 
 /// What a release carries beside the definitions themselves.
@@ -922,8 +922,29 @@ pub fn project(catalogue: &Catalogue) -> Result<Projection, Vec<Finding>> {
             },
         );
     }
+    let mut dimensions = BTreeMap::new();
+    for implementation in metrics
+        .values()
+        .flat_map(|metric: &MetricBinding| &metric.implementations)
+    {
+        for id in implementation.dimensions.keys() {
+            if let Some(dimension) = catalogue.dimension(id) {
+                dimensions.insert(
+                    id.clone(),
+                    DimensionBinding {
+                        name: dimension.name.clone(),
+                        kind: dimension.kind,
+                    },
+                );
+            }
+        }
+    }
     Ok(Projection {
         model,
-        bindings: Bindings { schema: 1, metrics },
+        bindings: Bindings {
+            schema: 1,
+            metrics,
+            dimensions,
+        },
     })
 }

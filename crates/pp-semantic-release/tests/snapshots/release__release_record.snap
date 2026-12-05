@@ -210,7 +210,7 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
     }
   ],
   "bindings": {
-    "digest": "sha256:27ff78cedcf4265098d3941a6fcc40f20a669f68a777818a6b23e28ff885af4a",
+    "digest": "sha256:06d7cd3f0de1b11e0e1b77bc60dfde740e387fe945d609647e780006ced63b4a",
     "path": "bindings.json"
   },
   "checks": null,
