@@ -94,6 +94,20 @@ expression: "format!(\"{:#}\", serde_json::to_value(&plan).unwrap())"
     "measures": [
       "claims_overview.tm_paid_total"
     ],
+    "order": [
+      [
+        "claims_overview.paid_at",
+        "asc"
+      ],
+      [
+        "claims_overview.line_of_business",
+        "asc"
+      ],
+      [
+        "claims_overview.region_cd",
+        "asc"
+      ]
+    ],
     "timeDimensions": [
       {
         "dateRange": [

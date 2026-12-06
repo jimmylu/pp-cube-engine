@@ -12,10 +12,10 @@ A query SHALL name a business metric by id and MAY give dimensions to group by, 
 - **THEN** the two are read and written back as they were; each of the others is refused as an invalid query, with the place where it has one; and a query made in a program is checked the same
 
 ### Requirement: The plan
-For a query and the binding file of a release, the plan SHALL give the business metric, the implementation that answers, the Cube query on that implementation's view with members in place of dimensions, the time zone, and for each member asked for whether it is a dimension, the time or the metric, with its id. Planning SHALL reach no engine and no store, and the same input SHALL give the same plan.
+For a query and the binding file of a release, the plan SHALL give the business metric, the implementation that answers, the Cube query on that implementation's view with members in place of dimensions, the time zone, and for each member asked for whether it is a dimension, the time or the metric, with its id. The Cube query SHALL order its rows by time and then by the dimensions as asked. Planning SHALL reach no engine and no store, and the same input SHALL give the same plan.
 #### Scenario: P2-PLAN-002 A plan and its Cube query
 - **WHEN** a metric is asked by two dimensions, by month over a quarter, with a filter and a limit; alone; and over a period without a granularity
-- **THEN** the Cube query has the measure, the members, the period and the filter of the primary implementation; the columns are the dimensions, the time and the metric in order, the time only with a granularity; each plan compiles on the model of the same release for Presto, Doris and Druid; and the plan equals its golden
+- **THEN** the Cube query has the measure, the members, the period, the filter and the order of the primary implementation, and no order where there is one value; the columns are the dimensions, the time and the metric in order, the time only with a granularity; each plan compiles on the model of the same release for Presto, Doris and Druid; and the plan equals its golden
 
 ### Requirement: The implementation that answers
 Implementations SHALL be tried larger priority first, and the first that fits SHALL answer. One fits when it is not deprecated, is the one named if one is named, has a field for every dimension used, covers the whole period (or all time, unshifted, when there is none), is held to its scope by an `equals` filter, and meets the needs. Every implementation SHALL be listed with its outcome and every reason it does not fit.

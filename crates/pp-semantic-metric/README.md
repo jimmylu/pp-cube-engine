@@ -50,7 +50,7 @@ They are tried in the order of the binding file, larger priority first; the firs
 
 ## The plan
 
-The business metric as the release has it; the implementation as the binding file describes it, with its definition and its differences from the primary one; `considered`; the Cube query; the time zone to compile with; and `columns`: for each member asked for, in order, whether it is a dimension, the time or the metric, and its id.
+The business metric as the release has it; the implementation as the binding file describes it, with its definition and its differences from the primary one; `considered`; the Cube query, which orders its rows by time and then by the dimensions as asked; the time zone to compile with; and `columns`: for each member asked for, in order, whether it is a dimension, the time or the metric, and its id.
 
 ## A refusal
 
@@ -69,4 +69,4 @@ Reasons of an implementation: `deprecated`, `not_requested`, `dimension_not_supp
 
 ## What it is not yet
 
-Nothing executes a plan. It plans a metric on one view; it does not check additivity or cardinality; the asker's permissions are not a condition of the choice; and which release is in effect is the caller's to say.
+[pp-semantic-compute](../pp-semantic-compute/README.md) executes a plan; this crate does not. It plans a metric on one view; it does not check additivity or cardinality; the asker's permissions are not a condition of the choice; and which release is in effect is the caller's to say.

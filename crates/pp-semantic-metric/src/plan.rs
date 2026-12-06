@@ -192,6 +192,21 @@ fn written(implementation: &Implementation, query: &MetricQuery) -> (Value, Vec<
             })
             .collect();
     }
+    // The rows come in one order whatever the engine: by time, then by the
+    // dimensions as asked.
+    let order: Vec<Value> = columns
+        .iter()
+        .filter(|column| column.kind == ColumnKind::Time)
+        .chain(
+            columns
+                .iter()
+                .filter(|column| column.kind == ColumnKind::Dimension),
+        )
+        .map(|column| json!([column.member, "asc"]))
+        .collect();
+    if !order.is_empty() {
+        cube["order"] = order.into();
+    }
     if let Some(limit) = query.limit {
         cube["limit"] = limit.into();
     }

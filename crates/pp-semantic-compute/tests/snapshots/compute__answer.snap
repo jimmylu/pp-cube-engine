@@ -1,0 +1,145 @@
+---
+source: crates/pp-semantic-compute/tests/compute.rs
+expression: "format!(\"{document:#}\")"
+---
+{
+  "basis": {
+    "considered": [
+      {
+        "outcome": "chosen",
+        "priority": 0,
+        "role": "primary",
+        "technical_metric": "m_paid",
+        "version": 1
+      }
+    ],
+    "cube_query": {
+      "dimensions": [
+        "paid_claims.line_of_business"
+      ],
+      "filters": [
+        {
+          "member": "paid_claims.payment_type",
+          "operator": "equals",
+          "values": [
+            "INDEMNITY"
+          ]
+        }
+      ],
+      "measures": [
+        "paid_claims.m_paid"
+      ],
+      "order": [
+        [
+          "paid_claims.paid_at",
+          "asc"
+        ],
+        [
+          "paid_claims.line_of_business",
+          "asc"
+        ]
+      ],
+      "timeDimensions": [
+        {
+          "dateRange": [
+            "2026-01-01",
+            "2026-12-31"
+          ],
+          "dimension": "paid_claims.paid_at",
+          "granularity": "month"
+        }
+      ]
+    },
+    "implementation": {
+      "data_source": "warehouse",
+      "definition": "sum(payment_rows.paid_amount) by payment_date",
+      "dimensions": {
+        "loss_cause": "paid_claims.cause_cd",
+        "loss_line": "paid_claims.line_of_business",
+        "payment_date": "paid_claims.paid_at",
+        "payment_kind": "paid_claims.payment_type"
+      },
+      "exactness": "exact",
+      "freshness": "daily",
+      "grain": "detail",
+      "member": "paid_claims.m_paid",
+      "priority": 0,
+      "role": "primary",
+      "technical_metric": "m_paid",
+      "time": "paid_claims.paid_at",
+      "time_required": false,
+      "version": 1,
+      "view": "paid_claims"
+    },
+    "metric": {
+      "id": "paid_losses",
+      "name": "Paid losses",
+      "version": 1
+    },
+    "query": {
+      "dimensions": [
+        "loss_line"
+      ],
+      "filters": [
+        {
+          "dimension": "payment_kind",
+          "operator": "equals",
+          "values": [
+            "INDEMNITY"
+          ]
+        }
+      ],
+      "metric": "paid_losses",
+      "time": {
+        "from": "2026-01-01",
+        "granularity": "month",
+        "to": "2026-12-31"
+      }
+    },
+    "release": {
+      "bindings_digest": "…",
+      "line": "claims",
+      "model_digest": "…",
+      "version": "v1"
+    },
+    "statement": {
+      "data_source": "warehouse",
+      "engine": "presto",
+      "fingerprint": "…",
+      "parameters": 3,
+      "sql_digest": "…"
+    },
+    "timezone": "UTC"
+  },
+  "columns": [
+    {
+      "id": "loss_line",
+      "kind": "dimension"
+    },
+    {
+      "id": "payment_date",
+      "kind": "time"
+    },
+    {
+      "id": "paid_losses",
+      "kind": "metric"
+    }
+  ],
+  "rows": [
+    [
+      "MOTOR",
+      "2026-01-01T00:00:00",
+      500.0
+    ],
+    [
+      "LIABILITY",
+      "2026-01-01T00:00:00",
+      3000
+    ],
+    [
+      null,
+      "2026-02-01T00:00:00",
+      null
+    ]
+  ]
+}
