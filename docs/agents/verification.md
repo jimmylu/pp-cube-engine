@@ -29,9 +29,13 @@ until something executes on it. To run them by hand, start the engines, load the
 fixture of the case `sl_paid_by_line` and follow the first lines of either file.
 ## Build checks
 
-`scripts/check.sh image` builds the service image and verifies a container made from
-it: an encrypted, authenticated compilation through the example client, refusal of a
-caller without a token, the metrics endpoint, a non-root user and a clean stop. It
+`scripts/check.sh image` builds the service image and verifies two containers made
+from it. As the compile service, the image's default: an encrypted, authenticated
+compilation through the example client, refusal of a caller without a token, the
+metrics endpoint, a non-root user and a clean stop. As the metric service, the image's
+other binary named as the command: it starts, asks over TLS for its token, reads a
+call from a caller that has it, counts both, runs as a non-root user and stops
+cleanly; it is given no engine, and what it computes is proved in the engine tiers. It
 needs Docker, openssl, curl and the Rust toolchain, publishes nothing and removes
 the image afterwards. The `build` workflow runs it as `image`, and runs the whole
 test suite on an aarch64 runner as `aarch64`. Both are slow, so on pull requests
