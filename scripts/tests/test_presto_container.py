@@ -137,8 +137,10 @@ class EngineTestsTests(unittest.TestCase):
 
     def test_the_fixture_is_loaded_and_each_crate_is_tested_on_the_named_engine(self):
         ok = 'running 2 tests\ntest presto_runs ... ok\ntest druid_runs ... ignored\n'
-        count, loaded, runs, reported = self.outcome([ok, 'test a::on_presto ... ok\ntest b ... ok\n'])
-        self.assertEqual((count, loaded, reported), (3, ['DROP t', 'CREATE t'], []))
+        count, loaded, runs, reported = self.outcome(
+            [ok, 'test a::on_presto ... ok\ntest b ... ok\n', 'test metrics_on_presto ... ok\n'], codes=[0, 0, 0])
+        self.assertEqual((count, loaded, reported), (4, ['DROP t', 'CREATE t'], []))
+        self.assertEqual(len(runs), 3)
         self.assertEqual([argv[argv.index('-p') + 1] for argv, _ in runs], list(self.manifest.ENGINE_TESTS))
         for argv, kwargs in runs:
             self.assertEqual(argv[-4:], ('engines', '--', '--ignored', 'presto'))
@@ -177,7 +179,8 @@ class EngineTestsTests(unittest.TestCase):
         self.assertEqual(order, ['manifest', 'presto'])
         self.assertEqual(runner.PASSED['engine_tests'], 2)
         self.assertEqual(self.manifest.engine_tests_evidence(2),
-                         '; 2 engine tests of pp-semantic-execute, pp-semantic-check (P1-RUN-006, P1-CHK-006)')
+                         '; 2 engine tests of pp-semantic-execute, pp-semantic-check, pp-semantic-compute '
+                         '(P1-RUN-006, P1-CHK-006, P2-COMP-005)')
         # A manifest that fails stops the run before any test.
         def failing(*arguments):
             raise ValueError('result differs from the case expectation')
