@@ -2,23 +2,25 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.2, public edition |
-| Date | 2026-12-06 |
+| Version | 0.3, public edition |
+| Date | 2026-12-07 |
 | Status | A design for iteration. Nothing of the front end is built. What the pages need behind them, and whether it exists, is in chapter 12. A clickable prototype with made-up data accompanies it (chapter 14) and covers every page described here |
-| Scope | The product people use: finding and asking metrics; modeling from tables to analysis views; defining metrics; people and agents authoring together; review and release; deciding who may see what |
+| Scope | The product people use: finding and asking metrics; a catalog in which datasets, analysis views and metrics are modeled; an assistant beside the work; review and release; deciding who may see what |
 | Companion documents | [Semantic layer design](semantic-layer.md), which this product is the face of |
 
 Until now the project was libraries, two services and command lines. This document designs the product on top of them.
 
-**What changed in 0.2**, after the owner's review of 0.1 on 2026-12-06: the whole process from modeling to publishing for datasets and analysis views, which 0.1 had as one row of a table (chapter 5); people and agents defining things together, for every kind of asset (chapter 7); and the product covered to the standard of a production capability, with the pages 0.1 left out: a home with what waits for me, data sources, generated model, lineage, admission checks, the record of a release, requests for access, service accounts, executions by number. The steps of delivery are cut so that the building can be spread over many changes (chapter 13).
+**What changed in 0.3**, after the owner's review of 0.2 on 2026-12-07. The review found that the pages did not read as a product in which AI is native, and that they looked made by one: display type, seals, cards, and a mark of the agent on everything. The product is planned again with a data platform's workspace, Databricks', as the reference (3.4): a sidebar, a search, a catalog with one page for each object, one editor with a form and its text, and an assistant docked beside the work that proposes changes as differences. The look is plain. And one decision narrows the assistant: it works on the authoring side only, and a number is never asked in words.
+
+0.2, a day earlier, had added the whole process from modeling to publishing for datasets and analysis views, people and agents defining things together, and the pages 0.1 left out. All of that stays; where it sits and how it looks is what changed.
 
 ## 0 Conclusions first
 
-1. **One product, six workspaces and a home.** Metrics (find and ask), Modeling (from tables to metrics), Changes (drafts and review), Releases (admission and effect), Access (who may see what), Operations. Home is what waits for me.
-2. **Nobody writes a file, and nobody writes a Cube model.** Every asset is edited in a form; its text is one click away and is what is reviewed and released. A dataset is projected to a cube and an analysis view to a view, one to one: defining them is how cubes and views are defined here.
+1. **One workspace.** A sidebar, a search, and a page for each thing. Catalog is where everything defined lives; Metrics and Query history are for asking; Changes, Releases, Data checks and Access govern; Operations runs it.
+2. **Nobody writes a file, and nobody writes a Cube model.** Every asset has one editor with two views, a form and its text; the text is what is reviewed and released. A dataset is projected to a cube and an analysis view to a view, one to one: defining them is how cubes and views are defined here.
 3. **A chain, and each link refers only to what is before it.** Table, dimension, dataset, analysis view, business metric, technical metric, baseline. The product shows the chain and refuses a link that has nothing to stand on.
 4. **Nothing is in effect without a change unit.** An edit, a grant and a release are each a proposal that somebody else approves, with a record. A change unit holds every asset one modification touches, and they go into effect together.
-5. **A person and an agent work on one draft.** The agent proposes a value for a field, says where it got it and how sure it is; the person takes it or leaves it. What an agent wrote is marked until a person confirms it, and what it could not decide it asks. Approving, releasing and granting are not among an agent's tools.
+5. **An assistant is beside the work, not a place to go.** A panel docked beside any authoring page knows the object on the page, calls tools, and proposes changes as differences that a person accepts or rejects one by one. What it wrote and nobody has read stays marked, and cannot be submitted. Approving, releasing and granting are not among its tools, and it answers no number: asking a metric is a structured query.
 6. **Every number shows what it rests on,** and every refusal says what to change. A number has a number of its own, by which its basis can be read later.
 7. **Access is by business metric and by rows.** A grant names metrics and a scope by dimension values. A scope is enforced where the number is computed; a metric that cannot be held to a scope is refused, not answered.
 8. **The product adds no logic.** Which implementation answers, what a refusal means, what is valid: decided by the layer below, shown here.
@@ -36,8 +38,8 @@ Until now the project was libraries, two services and command lines. This docume
 | Domain owner | Owns a business line's data | Grant access: which metrics, which rows |
 | Operator | Runs the services | See health, executions, refusals, failures |
 | Service account | A BI tool or a back end | Ask metrics for its own users, through the metric service |
-| Authoring agent | Not a person: an actor with a list of tools | Draft, validate and propose, for a person who asked it |
-| Operations agent | Not a person either | Propose from what it sees running: a baseline that drifted, a common refusal |
+| Agent outside the product | Not a person: an actor with a list of tools, through the authoring interface | Draft, validate and propose, for a person who asked it |
+| The assistant | Not a role: a capability of the product for those who define | Draft, explain and repair, beside the page (chapter 7) |
 
 One person may hold several roles. A role is held for a business line.
 
@@ -46,7 +48,7 @@ One person may hold several roles. A role is held for a business line.
 | Role | The path that has to work end to end |
 | --- | --- |
 | Analyst | Search → metric page → choose dimensions and a period → number → its basis |
-| Business owner | New business metric in a form, or ask the agent to draft it from a document → confirm → submit → see it released |
+| Business owner | New business metric in the editor, or hand the assistant a document to draft it from → confirm → submit → see it released |
 | Data engineer | Table → dataset → analysis view → technical metric → validate → data checks → submit |
 | Release approver | Open a change unit → difference, who wrote what, impact, checks → approve → admission → release → put into effect |
 | Domain owner | Grant a group a metric with a scope → see exactly what that group sees → answer a request |
@@ -62,64 +64,94 @@ One person may hold several roles. A role is held for a business line.
 | 5 | What I see is what I may see | Data is shown only within the viewer's grants. A metric not granted shows its name and definition and nothing of its data |
 | 6 | Explain the number | Implementation, definition, release, scope applied, statement: one click from a number, then and later |
 | 7 | The same words everywhere | Business metric, technical metric, implementation, release, scope: one meaning each, as in the glossary |
-| 8 | Evidence beside the work | What an agent proposes carries its source; who wrote a field is kept with the field |
+| 8 | Evidence beside the work | What the assistant proposes carries its source; who wrote a field is kept with the field |
 | 9 | Only what exists can be chosen | A field offers the columns of its table, a view the joins of its datasets, a technical metric the measures of its view |
+| 10 | The assistant works where the work is | A panel beside the page, on the object of the page; a description suggested in place; a repair beside a finding. It has no page of its own and nothing is decorated for it |
+| 11 | Asking is structured | A number is asked by choosing a metric, dimensions and a period. No model stands between a question and a number |
+| 12 | Plain | One accent colour, dense tables, short words. A page says what a thing is and what can be done with it; the reasons are in this document |
 
 ## 3 Structure
 
 ### 3.1 Map of the product
 
 ```text
-Home          Metrics            Modeling                  Changes            Releases         Access             Operations
-├─ Waiting    ├─ Catalogue       ├─ The chain              ├─ Change units    ├─ In review     ├─ Grants          ├─ Services
-├─ Ask the    ├─ Metric page     ├─ Data sources, tables   │  ├─ Overview     ├─ Next release  ├─ Requests        ├─ Executions
-│  agent      │  ├─ Definition   ├─ Dimension              │  ├─ Difference   │  └─ Admission  ├─ Roles           ├─ Data checks
-└─ Proposals  │  ├─ Implement.   ├─ Dataset ─────▶ cube    │  ├─ Who wrote    ├─ Versions      ├─ Service         └─ Agent runs
-              │  ├─ Dimensions   ├─ Analysis view ▶ view   │  ├─ Impact       │  ├─ In effect  │  accounts
-              │  ├─ Baseline     ├─ Business metric        │  ├─ Data checks  │  └─ Roll back  ├─ View as
-              │  └─ History      ├─ Technical metric       │  └─ Discussion   └─ Record of a   └─ Audit
-              ├─ Explore         ├─ Baseline               └─ An agent's run     release
-              ├─ Basis           ├─ Generated model
-              └─ My queries      └─ Lineage and impact
+┌ top bar: business line · search · version in effect · Assistant · who ─────────────────────────────┐
+│ + New          │                                                                 │                 │
+│ Home           │  Catalog                         a page for each object         │  Assistant      │
+│ Recents        │  ├─ Data sources, tables         ├─ Overview                    │  (docked, on    │
+│ Catalog        │  ├─ Dimensions                   ├─ Definition                  │  the object of  │
+│ Analysis       │  ├─ Datasets ──────▶ cube        ├─ Permissions                 │  the page)      │
+│  ├─ Metrics    │  ├─ Analysis views ▶ view        ├─ Lineage                     │                 │
+│  └─ Query      │  ├─ Business metrics             ├─ Quality                     │  context        │
+│     history    │  ├─ Technical metrics            ├─ Generated model             │  tools called   │
+│ Governance     │  ├─ Baselines                    └─ History                     │  differences    │
+│  ├─ Changes    │  ├─ Generated model                                             │  to accept      │
+│  ├─ Releases   │  └─ Lineage                      the editor of an asset         │  questions      │
+│  ├─ Data checks│                                  ├─ form ◀──▶ text              │                 │
+│  └─ Access     │                                  └─ problems                    │                 │
+│ Operations     │                                                                 │                 │
+└────────────────┴─────────────────────────────────────────────────────────────────┴─────────────────┘
 ```
 
-A workspace is shown to a person only if one of their roles uses it.
+An entry of the sidebar is shown to a person only if one of their roles uses it.
 
 ### 3.2 What is on every page
 
 | Element | Shows | Why |
 | --- | --- | --- |
 | Business line | The line worked in; a switch between those the person has a role in | Assets, releases and grants are by business line |
-| Version | The release in effect | A page never mixes two versions |
 | Search | Metrics and assets by name, synonym and id, within what the person may see | The first thing most people do |
+| Version | The release in effect | A page never mixes two versions |
+| Assistant | Opens the panel, for those who define | It is reachable from any authoring page and belongs to none |
 | Who | The signed-in person, their roles in this line, and their scope in words | Nobody wonders why they see fewer rows |
-| Viewing as | A banner when a domain owner looks through another's eyes, or when the actor is an agent | It can never be mistaken for one's own view |
+| New | What the person may create: a dataset from a table, a view, a metric, a dimension, a baseline | One place to start anything |
+| Viewing as | A bar when a domain owner looks through another's eyes, or when the actor is an agent | It can never be mistaken for one's own view |
+
+The header of a page is the same everywhere: where it is, the name of the thing, its state as a tag, and on the right what can be done with it.
 
 ### 3.3 Home
 
-What waits for the person who signed in, by their roles: change units of mine and their state; reviews waiting for me; releases that can be made; requests for access; grants about to end; the metrics I may ask. For those who define, two more: a box to **hand a task to the agent** (7.3), and **proposals** the operations agent raised (7.5).
+What waits for the person who signed in, by their roles, as tables: change units of mine and their state; reviews waiting for me; releases that can be made; requests for access; grants about to end; the metrics I may ask; what I opened last. For those who define, a line at the top hands the assistant a task in words (7.3). An analyst's way in is the search and the list of metrics, not a conversation.
+
+### 3.4 What is taken from the reference, and what is not
+
+The reference is the workspace of Databricks, read from its public documentation. Its names, icons and brand are not used.
+
+| In the reference | Here | |
+| --- | --- | --- |
+| Sidebar in groups, search at the top, a menu for new things | The same frame | Replaces the workspaces of 0.2 |
+| Catalog Explorer: a tree, and one page for each object with tabs | Catalog (5.1) | The chain, the lists, lineage and the generated model of 0.2 are in it |
+| The editor of a metric view: a form and its YAML, joins, fields and measures | One editor for datasets, analysis views and technical metrics (5.4) | Replaces the five steps of 0.2 |
+| A description suggested for an object or a column, to accept or edit | The same, for descriptions of assets and of fields (7.5) | Replaces the cards of suggestions |
+| An assistant in a side panel that works as an agent, with fixes beside errors and commands | The assistant (chapter 7) | Replaces the page of an agent's run |
+| Permissions as a tab of an object, with a dialog to grant | The same on a metric, with rows as a scope (10.3) | Access keeps the overview, requests and audit |
+| Findings from operation with a repair proposed | Findings (7.5, chapter 11) | |
+| Asking data in words; spaces tuned for it; dashboards; notebooks; compute; a marketplace | Not taken | The owner decided that conversation is for authoring only; the rest is outside a semantic layer |
+
+What is this product's own stays: change units and review, admission, release and effect, the basis of a number, how a scope reaches a number, and that what an assistant or an agent wrote is confirmed by a person.
 
 ## 4 Asking metrics
 
-### 4.1 Catalogue
+### 4.1 Metrics
 
-Business metrics of the release in effect: name, definition in a sentence, unit, owner, how many implementations, the dimensions it can be asked by. A metric that is not granted to the person is listed apart with its name and definition and a button to **ask for access**; nothing of its data is shown, and it cannot be opened.
+Business metrics of the release in effect, as a table: name, definition, unit, owner, how many implementations, the dimensions it can be asked by, and the person's own scope. A metric that is not granted to the person is listed apart with its name and definition and a button to **ask for access**; nothing of its data is shown, and it cannot be opened.
 
 ### 4.2 Metric page
 
 | Tab | Shows |
 | --- | --- |
-| Definition | The dictionary entry: name, definition, formula in words, unit and precision, owner, synonyms, version |
+| Overview | The dictionary entry: definition, formula in words, unit and precision, synonyms; its implementations in a table; beside it the owner, the version and the person's scope |
 | Implementations | The technical metrics side by side: view, role, priority, freshness, exactness, coverage; **what each computes** as the effective definition; and for an alternative, **its differences from the primary** as computed, beside the deviation its author states |
 | Dimensions | The dimensions it can be asked by, and by which implementation; the person's own scope on each |
 | Baseline | The values it is reconciled with, their source, and the last check |
+| Permissions | For a person, their scope and how it is granted. For a domain owner, the grants of this metric, with a dialog to grant (10.3) |
 | History | Versions of the entry and of its implementations, each with its change unit and release |
 
 The Implementations tab is where "why are there two numbers" is answered before it is asked.
 
 ### 4.3 Explore
 
-A person composes a query without knowing its form: the metric is given; dimensions are chosen from those available; a period with a granularity; filters by dimension values; optionally what is needed of freshness and exactness.
+A person composes a query without knowing its form and without writing a sentence: the choices are on the left, the plan and the result on the right. The metric is given; dimensions are chosen from those available; a period with a granularity; filters by dimension values; optionally what is needed of freshness and exactness.
 
 - Choices that cannot be answered are not offered. Filter values are those within the person's scope.
 - Before running, the page says **which implementation would answer and why**, from the plan. Changing a need shows the choice change.
@@ -127,17 +159,31 @@ A person composes a query without knowing its form: the metric is given; dimensi
 - A refusal is shown with the reason of every implementation, in words.
 - For programs: the query as JSON and as a call of the client.
 
-### 4.4 Basis of a number, and my queries
+### 4.4 Basis of a number, and query history
 
-A panel for any result: the release and its digests; the business metric and its version; the implementation with what it computes; every implementation considered and why each was or was not taken; who asked and the scope that was applied; the query; the statement by fingerprint. **My queries** lists what the person asked, each by its number, and opens the basis of any of them later.
+A panel for any result: the release and its digests; the business metric and its version; the implementation with what it computes; every implementation considered and why each was or was not taken; who asked and the scope that was applied; the query; the statement by fingerprint. **Query history** lists what the person asked, each by its number, and opens the basis of any of them later.
 
-## 5 Modeling: from tables to an analysis view
+## 5 The catalog: from tables to an analysis view
 
 This is how cubes and views are defined in the product. A logical dataset is projected to one cube and an analysis view to one Cube view; what they hold beyond that (grain, the dimension a field stands for, declared cardinality, mandatory filters) is what validation, data checks and the comparison of implementations rest on, and the kernel's contract has no place for it.
 
-### 5.1 The chain
+### 5.1 The catalog, and the page of an object
 
-Modeling opens on the chain: data sources, dimensions, datasets, analysis views, business metrics, technical metrics, baselines, each with how many are released and how many are in a draft. Below it, the drafts in the person's hands, each with how much of it an agent wrote and how much of that is confirmed.
+The catalog is a tree of a business line: data sources and their tables, then dimensions, datasets, analysis views, business metrics, technical metrics and baselines, in the order of the chain, then the generated model and lineage. What is not released yet carries a dot. Its first page counts each kind, says what each generates, and lists the drafts with how much of each waits to be confirmed.
+
+Every object has one page with the same header and the same tabs, of which a kind has those that apply:
+
+| Tab | Shows |
+| --- | --- |
+| Overview | The description; what the object is made of (a dataset's fields, measures and joins; a view's members and the dimensions it cannot reach; a technical metric's effective definition and profile); beside it: owner, state, version, file, draft, what uses it |
+| Definition | Its text as released, and the text of the draft when there is one |
+| Permissions | For a business metric: who is granted it and within which rows |
+| Lineage | The graph with this object chosen, and what changing it affects (5.7) |
+| Quality | The data checks it is put to, their result and when they ran |
+| Generated model | For a dataset the cube, for a view the Cube view (5.6) |
+| History | The versions it is in and the change units that touched it |
+
+**Edit** opens the editor of the object. An editor is one page for every kind: the form, a switch to its text, the findings of validation as a list of problems at the foot, and one button that saves the draft into a change unit.
 
 ### 5.2 Data sources and tables
 
@@ -146,39 +192,39 @@ Read-only, through a dedicated account that can read structure and nothing else 
 - **A data source**: the engine, what it is, the account that reads it, whether it is reachable.
 - **A table**: its columns with type and profile (distinct values, share of nulls), and what the profile suggests: a column that looks like a unique key, a column that looks like a reference to another table, a column classed as sensitive, which cannot become a field.
 - What the profile suggests is a suggestion. What a dataset declares is proved by data checks on the engine.
-- From a table: **new dataset**, or **let the agent draft it** (7.1).
+- From a table: **Create**, a dataset, or a dataset drafted by the assistant (7.1).
 
 ### 5.3 Dimension
 
 A dimension is what the whole business line means by one way of slicing: fields of datasets declare that they stand for it, so columns of other names in other tables are said to be the same thing. Grants, coverage and baselines are stated by dimensions.
 
-The form: name; type (categorical, entity, time); the values listed here, or where they are governed as master data; and, beside it, the fields that stand for it. A value that occurs in the data and is not listed is told as a finding of the third tier.
+The editor: name; type (categorical, entity, time); the values listed here, or where they are governed as master data; and, beside it, the fields that stand for it. A value that occurs in the data and is not listed is told as a finding of the third tier.
 
 ### 5.4 Dataset
 
-Five steps, each a tab, in the order a person thinks:
+One page, in the order a person thinks:
 
-| Step | Asks | Helped by |
+| Section | Asks | Helped by |
 | --- | --- | --- |
-| 1 Source and grain | The table; which columns identify one row; the time field | The profile: "unique in 12,480 rows", or "only 2 distinct values: it cannot identify a row" |
-| 2 Fields | Which columns are fields, and which dimension each stands for | Columns not used yet; sensitive columns cannot be taken |
-| 3 Measures | Name, aggregation, column, whether it is additive | Only an aggregate of a column: there is no free SQL, so every technical metric can be expanded and compared |
-| 4 Joins | To which dataset, by which column, with which cardinality | Whether the target's grain is that key; if not, a join-key check is needed |
-| 5 Rules | Mandatory filters, which no query through the dataset can bypass; whether a query must give a period | — |
+| Source | The table; which columns identify one row; the time field | The profile: "unique in 12,480 rows", or "only 2 distinct values: it cannot identify a row" |
+| Joins | To which dataset, by which column, with which cardinality | Whether the target's grain is that key; if not, a join-key check is needed |
+| Fields | Which columns are fields, which dimension each stands for, and a description | Columns not used yet; sensitive columns cannot be taken; descriptions suggested in place (7.5) |
+| Measures | Name, aggregation, column, whether it is additive | Only an aggregate of a column: there is no free SQL, so every technical metric can be expanded and compared |
+| Filters | Mandatory filters, which no query through the dataset can bypass; whether a query must give a period | — |
 
-Beside the form, always: the findings of tiers 1 and 2; the data checks the dataset will be put to (grain, join keys) and their state; the views that use it; its text; and **its projection: the cube that will be generated**.
+Beside the form: the data checks the dataset will be put to (grain, join keys); the views that use it; and **the cube that will be generated**. At the foot, the problems: each finding with its tier and its field, and a repair where the assistant can propose one. The switch at the top shows the same definition as text.
 
 ### 5.5 Analysis view
 
 - **A root dataset**, where the measures are.
 - **The join paths** from it, drawn as a graph. Every path that the declared joins give is listed; a path is taken or not.
 - **Along each path taken**, the measures and the fields that the view offers.
-- Beside the form: **what the view offers** (each member, where it comes from, the dimension it stands for); **the dimensions it cannot reach**, with what follows ("a metric on this view cannot be asked by them, and a person whose scope is by them cannot use it"); the technical metrics built on it; its text; and **its projection: the Cube view**.
+- Beside the form: **the members the view offers** (each member, where it comes from, the dimension it stands for); **the dimensions it cannot reach**, with what follows ("a metric on this view cannot be asked by them, and a person whose scope is by them cannot use it"); the technical metrics built on it; and **the Cube view that will be generated**.
 - A dimension reached by two paths is a finding as it happens: grouping by it would have two meanings.
 
 ### 5.6 What is generated
 
-A page for the model that the assets of the release in effect generate: the correspondence, and the files.
+A page of the catalog for the model that the assets of the release in effect generate: the correspondence, and the files. The cube of one dataset and the view of one analysis view are also a tab of theirs.
 
 | Defined | Generated | |
 | --- | --- | --- |
@@ -192,7 +238,7 @@ The files are those a release writes and the compile service reads. Nobody edits
 
 ### 5.7 Lineage and impact
 
-A graph from tables to business metrics. Choosing a node lights what it depends on and what depends on it, and lists the impact of changing it: the views, technical metrics and business metrics downstream, the groups granted those metrics, and the data checks that have to run again. What is not released yet is drawn apart.
+A graph from tables to business metrics, as a page of the catalog and as a tab of every object. Choosing a node lights what it depends on and what depends on it, and lists the impact of changing it: the views, technical metrics and business metrics downstream, the groups granted those metrics, and the data checks that have to run again. What is not released yet is drawn apart.
 
 ### 5.8 From modeling to publishing
 
@@ -216,7 +262,7 @@ table ─▶ dataset ─▶ analysis view ─▶ technical metric
 
 ### 6.1 Business metric
 
-A dictionary entry, in words: name, definition, formula in words, unit, precision, owner, synonyms. No table and no SQL. Entries that look alike are shown as a hint while the name is written. Beside the form: its implementations, and its text. A business metric without an implementation can be released into the dictionary and cannot be asked.
+A dictionary entry, in words: name, definition, formula in words, unit, precision, owner, synonyms. No table and no SQL. Entries that look alike are shown as a hint among the problems. Beside the form: its implementations. A business metric without an implementation can be released into the dictionary and cannot be asked.
 
 ### 6.2 Technical metric
 
@@ -232,64 +278,69 @@ A second implementation needs a reason, which is a difference in its profile; on
 
 ### 6.4 Baseline
 
-Expected values of one business metric: rows of period, slice by dimension values and value, with where they were copied from. Rows can be pasted from a spreadsheet and read by the agent into rows, which the person confirms one by one. A baseline without a source cannot be saved.
+Expected values of one business metric: rows of period, slice by dimension values and value, with where they were copied from. Rows can be pasted from a spreadsheet and read by the assistant into rows, which the person accepts one by one. A baseline without a source cannot be saved.
 
-## 7 Working with an agent
+## 7 The assistant
 
-The layer embeds no model. An authoring agent is a caller of the same interface the product uses, with a list of tools. The product gives it a place beside every form and marks what it wrote.
+The layer embeds no model. The assistant is a part of the product, on the authoring side: it calls the same authoring interface the editors use, with a list of tools. An agent outside the product is a caller of that interface too, and an actor of its own (7.4). Neither stands between a question and a number: the metric service calls no model, and the product asks it only structured queries.
 
-### 7.1 One draft, two authors
+### 7.1 A panel beside the page
 
-Every editor has a panel for the agent. Asked, it returns **suggestions**, each for one field:
+The assistant opens from the top bar as a panel docked on the right of any authoring page. It does not take the person away from the work.
 
-| A suggestion holds | Example |
+| Part | Is |
 | --- | --- |
-| The field and the value | Grain: `event_id` |
-| Where it got it | "In the profile, `event_id` has 3,920 distinct values in 3,920 rows and no nulls" |
-| How sure it is | High, medium |
+| Context | The object of the page: an asset, a table, a change unit. What is asked is about it |
+| Two ways of working | **Agent**: it calls tools and proposes changes. **Chat**: it answers and changes nothing |
+| Commands | Draft, explain, repair, reconcile; or a task in words |
+| Tools called | Shown as they are called, then folded: "called 6 tools" |
+| Differences | Each proposed change is one field of one asset, shown as a line added, with where it got it and how sure it is. **Accept** or **Reject**, one by one or all |
+| Questions | What it could not decide, for the person: "the stream has reversals; I drafted a mandatory filter that leaves them out; the business owner has to confirm" |
 
-The person takes or leaves each one. What is taken goes into the form and is marked. Below the suggestions: **the questions it could not decide** ("the stream has reversals; I drafted a mandatory filter that leaves them out; the business owner has to confirm"), and **the tools it called**, in order.
-
-What an agent is asked for differs by kind: a dataset from a table's structure and profile; a view from datasets and their joins; a business metric from a document, with entries that look alike; a technical metric from the definition and the view's measures, reconciled with the primary; whether a dimension's values are all listed; rows of a baseline from a pasted table.
+What it drafts differs by kind: a dataset from a table's structure and profile; a view from datasets and their joins; a business metric from a document, with entries that look alike; a technical metric from the definition and the view's measures; whether a dimension's values are all listed; rows of a baseline from a pasted table. Reconciling shows a technical metric against the primary, period by period. A business line and a person can each give it instructions it keeps to: how measures are named, what a description looks like.
 
 ### 7.2 Who wrote what
 
-Every field of a draft keeps who last wrote it: a person, or the agent. What the agent wrote is marked **drafted by the agent, to be confirmed** until a person confirms it, field by field or all at once after reading; then it says who confirmed.
+Every field of a draft keeps who last wrote it: a person, or the assistant, or an agent.
 
-- A change unit cannot be submitted while something an agent wrote is unconfirmed, or a question it left is unanswered.
-- The change unit has a tab **Who wrote**: every changed field, its author, and for the agent's the evidence. The reviewer reads the same.
-- A change unit says how it was written: by a person, by an agent to be confirmed by a person, or by both.
+- A difference a person **accepts** in the panel is the assistant's, confirmed by that person: they read it to accept it.
+- What the assistant or an agent wrote without anyone reading it, as when it drafts a whole change, is marked **drafted, to be confirmed**, in the editor beside the field and nowhere else; confirmed, the mark is gone.
+- A change unit cannot be submitted while something is unconfirmed, or a question is unanswered.
+- The change unit has a tab **Who wrote**: every changed field, its author, who confirmed, and the evidence. The reviewer reads the same.
 
-### 7.3 An agent drafts a whole change
+### 7.3 The assistant drafts a whole change
 
-From Home, a person hands the agent a task in words, with where the evidence is. The run is shown as it goes:
+From Home, a person hands the assistant a task in words, with where the evidence is. The panel shows the run as it goes:
 
 ```text
 search released assets ─▶ read the contract ─▶ read the document ─▶ draft
 ─▶ validate ─▶ repair (round 1 of at most 3) ─▶ validate ─▶ ask the reviewer ─▶ propose the change
 ```
 
-It ends in a change unit in draft, with every field marked as the agent's and its questions listed. Submitting it is the person's act, after confirming and answering. A validation error the agent cannot repair in its rounds becomes a question, not a guess.
+It ends in a change unit in draft, with every field marked to be confirmed and its questions listed. Submitting it is the person's act, after confirming and answering. A validation error it cannot repair in its rounds becomes a question, not a guess.
 
-### 7.4 What an agent cannot do
+### 7.4 What the assistant and an agent cannot do
 
 | Group | Tools |
 | --- | --- |
 | Learn | Search released assets; describe a source; read the contract of a kind |
 | Draft | Draft one asset; attach evidence to a field; ask the reviewer a question |
-| Check | Validate; dry-run; reconcile with a baseline |
+| Check | Validate; dry-run; reconcile with a baseline or with the primary |
 | Submit | Difference and impact; propose the change |
-| Not on the list | **Approve, release, put into effect, grant.** They are not refused to an agent: they are not there |
+| Not on the list | **Approve, release, put into effect, grant.** They are not refused: they are not there |
+| Not its work | **Answer a number.** It reads released assets and structure, and is granted no data |
 
-Signed in as the agent, the product shows this: Modeling and Changes without the buttons that approve, and no Releases or Access at all. An agent reads released assets and structure; it is not granted data.
+An agent outside the product signs in as an actor of its own. The product shows it what it can do by what is there: Catalog and Changes without the buttons that approve, no Releases or Access, and no assistant, since it is one.
 
-### 7.5 Proposals from operation
+### 7.5 In place, and from operation
 
-The operations agent watches what runs and proposes: a baseline that drifted beyond its tolerance; a refusal that many callers meet ("asked without a period"); entries that look alike. A proposal is a line on Home with a link to the asset. It changes nothing.
+- **A description** of an asset that has none is suggested where it would stand: accept, edit and accept, or dismiss. The same for the fields of a dataset, each to accept or ignore.
+- **A repair** is offered beside a finding of validation where the assistant has grounds for one, as a difference to accept. Where the decision is a person's, such as the words of a deviation, it says so.
+- **Findings** from what runs are listed in Operations: a baseline that drifted beyond its tolerance; a refusal that many callers meet; entries that look alike. Where a change would help, the assistant drafts it in the editor as a difference. A finding changes nothing.
 
-### 7.6 Reviewing what an agent wrote
+### 7.6 Reviewing what the assistant wrote
 
-A reviewer sees, before anything else, how the change unit was written, how many fields the agent drafted and who confirmed them, and the questions with their answers. Admission checks that everything an agent drafted was confirmed by a person (9.1). The author of a change unit, and so the person who confirmed the agent's work, cannot approve it.
+A reviewer sees, before anything else, how the change unit was written, how many fields the assistant drafted and who confirmed them, and the questions with their answers. Admission checks that everything it drafted was confirmed by a person (9.1). The author of a change unit, and so the person who confirmed the assistant's work, cannot approve it.
 
 ## 8 Change units and review
 
@@ -305,7 +356,7 @@ Draft ──validate──▶ Validated ──submit──▶ In review ──ap
 
 | Tab | Shows |
 | --- | --- |
-| Overview | What it is for; the assets touched and whether each validates; how it was written; the agent's questions and their answers; what still blocks submitting |
+| Overview | The assets touched, whether each validates and what waits to be confirmed; the assistant's questions and their answers; what still blocks submitting; beside it what it is for and how it was written |
 | Difference | Each asset as text: all new, or line by line against what is released |
 | Who wrote | 7.2 |
 | Impact | The business metrics affected and how; the data checks to run; the groups granted them, and what changes for those scoped by a dimension a new view cannot reach; the cubes and views to be generated again |
@@ -316,9 +367,9 @@ Draft ──validate──▶ Validated ──submit──▶ In review ──ap
 
 | Tier | Runs | Shown |
 | --- | --- | --- |
-| 1, one document | In the browser, while editing: the validator of the layer compiled to WebAssembly, the same rules as the server | Beside the form, at once |
-| 2, between assets | On the server, on save and on demand | Beside the form, each finding with its field |
-| 3, on the data | On an engine, on demand: dry runs, grain, join keys, baseline, primary | As a report. Not run is never shown as passed |
+| 1, one document | In the browser, while editing: the validator of the layer compiled to WebAssembly, the same rules as the server | Among the problems of the editor, at once |
+| 2, between assets | On the server, on save and on demand | Among the problems, each finding with its field |
+| 3, on the data | On an engine, on demand: dry runs, grain, join keys, baseline, primary | As a report, on the change unit, on the Quality tab of an object and under Data checks. Not run is never shown as passed |
 
 A finding of tiers 1 and 2 blocks saving into a change unit. A hint (an entry that looks alike) does not.
 
@@ -334,7 +385,7 @@ The next release is the approved change units of a line. Before it can be made, 
 
 | Group | Checks |
 | --- | --- |
-| Meaning and responsibility | Every business metric has an owner; every change unit was approved by someone else than its author; everything an agent drafted was confirmed by a person |
+| Meaning and responsibility | Every business metric has an owner; every change unit was approved by someone else than its author; everything the assistant or an agent drafted was confirmed by a person |
 | Implementation and security | Tiers 1 and 2 pass; the data check report is of the current assets and every check passed; no field is taken from a sensitive column |
 | Delivery and operation | Projection succeeds and the generated model compiles; the binding file is generated; the release is a function of the asset files |
 
@@ -352,14 +403,14 @@ A person signs in through the organisation's identity provider (OpenID Connect).
 
 ### 10.2 Roles
 
-| May | Analyst | Business owner | Data engineer | Release approver | Domain owner | Operator | Authoring agent |
+| May | Analyst | Business owner | Data engineer | Release approver | Domain owner | Operator | Agent outside |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Read granted metrics and ask them | yes | yes | yes | yes | yes | — | — |
 | Read assets, structure and profiles | — | yes | yes | yes | — | — | yes |
 | Draft and validate | — | yes | yes | yes | — | — | yes |
 | Run data checks | — | — | yes | yes | — | — | yes |
 | Propose a change unit | — | yes | yes | yes | — | — | yes |
-| Confirm what an agent wrote | — | yes | yes | yes | — | — | — |
+| Use the assistant; confirm what it or an agent wrote | — | yes | yes | yes | — | — | — |
 | Approve a change unit | — | own domain | — | yes | — | — | — |
 | Release, put into effect, roll back | — | — | — | yes | — | — | — |
 | Grant and revoke; answer requests | — | — | — | — | yes | — | — |
@@ -370,7 +421,7 @@ A role says what a person may do; a grant says what data they may see. They are 
 
 ### 10.3 Grants
 
-A grant says: **who** (a user or a group), in **which business line**, may ask **which metrics** (named, or all of the line), within **which rows**.
+A grant is made in a dialog, from Access or from the Permissions tab of a metric. It says: **who** (a user or a group), in **which business line**, may ask **which metrics** (named, or all of the line), within **which rows**.
 
 ```text
 Grant
@@ -403,7 +454,7 @@ A person is told their scope. They are not told what lies outside it.
 
 ### 10.5 Asking for access
 
-A person asks for a metric from the catalogue, with a reason. The domain owner sees requests on Home and in Access, and answers: a request granted is a grant, with the scope the domain owner gives it (by default the scope the person's group already has). Both answers are in the audit, and the person sees the state of their request.
+A person asks for a metric from the list of metrics, with a reason. The domain owner sees requests on Home and in Access, and answers: a request granted is a grant, with the scope the domain owner gives it (by default the scope the person's group already has). Both answers are in the audit, and the person sees the state of their request.
 
 ### 10.6 Seeing what another sees
 
@@ -416,34 +467,36 @@ A BI tool or a back end holds a credential of its own and asks **for** a person 
 ## 11 Operations
 
 - **Services**: replicas of both services, the version in effect, computations running against their limit, the data sources and whether they are reachable.
-- **Executions**: by number, time, who, metric, implementation and outcome; refusals counted by reason. The commonest refusals are the product's to-do list. An operator sees how calls ended and no number of any metric.
-- **Data checks**: the reports of each business line: what passed, what failed, what did not run and why.
-- **Agent runs**: each task handed to an agent, the tools it called, and the change unit it left.
+- **Executions**: by number, time, who, metric, implementation and outcome; refusals counted by reason. An operator sees how calls ended and no number of any metric.
+- **Assistant runs**: each task handed to the assistant, who handed it, how many tools it called, and the change unit it left.
+- **Findings**: what running shows that a definition could answer (7.5). The commonest refusals are the product's to-do list.
+
+Reports of data checks are under Governance, by change unit and by version, since they decide what may be released.
 
 ## 12 What the pages need behind them
 
 | Page | Needs | State |
 | --- | --- | --- |
-| Catalogue, metric page | The metrics of a release with their implementations, definitions and differences | Exists: `ListMetrics`, `GetMetric` |
+| Metrics, metric page | The metrics of a release with their implementations, definitions and differences | Exists: `ListMetrics`, `GetMetric` |
 | Explore | The plan of a query; a computation with its basis | Exists: `Check`, `Compute` |
 | Explore | The dimensions a query can still use; the values of a dimension | Not built |
-| Basis later, my queries | Executions kept, each with a number | Not built |
+| Basis later, query history | Executions kept, each with a number | Not built |
 | Any page in a browser | The services reachable from a browser; a session | Not built: the services speak gRPC with a shared token |
 | Who, scope, View as, requests | The caller's identity in every request; grants; scope as filters; the scope in the basis | Not built. The kernel takes security filters and the query cannot widen them; nothing above it passes any |
-| Data sources, tables | Structure and profiles read from the engines by a dedicated account; sensitivity classes | Not built |
+| Catalog: data sources, tables | Structure and profiles read from the engines by a dedicated account; sensitivity classes | Not built |
 | Editors of the six kinds | Assets read and written as drafts; the JSON Schema of each kind | The meta-model, its schema and its loader exist. Drafts and an authoring service do not |
 | Validation in the browser | The validator as WebAssembly | Not built; the rules exist as a library |
 | Validation of tier 2; effective definition; differences | The catalogue's check | Exist as a library; not offered as a service |
 | Generated model | The projection of a catalogue to a Cube model and a binding file | Exists as a library and in every release; not offered for a draft |
 | Lineage and impact | What refers to what, across kinds | The catalogue resolves references; impact is not computed |
 | Data checks from the product | The checks run on request for a draft, their report kept | Exist as a command on asset files; not offered as a service |
-| Agent panel, an agent's run | The authoring tools as an interface an agent calls; suggestions with evidence | Not built. The validator, the dry run and reconciliation that the tools wrap exist |
+| The assistant | The authoring tools as an interface the assistant and agents call; a model behind the assistant, on the authoring side only; proposals with evidence | Not built. The validator, the dry run and reconciliation that the tools wrap exist |
 | Who wrote | The author of each field of a draft; confirmation | Not built |
 | Change units, review | Change units with states, comments and a record | Not built |
 | Admission, release | A release from approved change units; the check report required | The release and its gate exist as a command, on asset files. Admission as a list does not |
 | In effect, roll back | A version in effect for a line; switching | Not built |
 | Access | Users and groups from the provider; grants; requests; service accounts; audit | Not built |
-| Operations | Counters and logs of the services | Counters exist; executions and agent runs are not kept |
+| Operations | Counters and logs of the services | Counters exist; executions, assistant runs and findings are not kept |
 
 ## 13 Delivered in steps
 
@@ -451,36 +504,37 @@ Each step serves those who ask and those who define together, as the owner decid
 
 | Step | Those who ask get | Those who define get | Behind it |
 | --- | --- | --- | --- |
-| F1 Read and trust | Sign-in; catalogue; metric page with implementations compared; Explore with plan, result and basis | The chain, read-only: every asset of the release as form and text; the generated model; lineage | A browser gateway and sessions; identity in requests; assets and projection of a release as a service |
-| F2 Scoped and proposed | Grants and row scope enforced; my scope; View as; asking for access | The six kinds edited in forms, with tiers 1 and 2 as you edit; change units; review | Grants, requests and audit; scope as filters; an authoring service with drafts; the validator as WebAssembly |
+| F1 Read and trust | Sign-in; the list of metrics; metric page with implementations compared; Explore with plan, result and basis | The catalog, read-only: every object of the release with its tabs; the generated model; lineage | A browser gateway and sessions; identity in requests; assets and projection of a release as a service |
+| F2 Scoped and proposed | Grants and row scope enforced; my scope; View as; asking for access | The editor of the six kinds, with tiers 1 and 2 as problems while editing; change units; review | Grants, requests and audit; scope as filters; an authoring service with drafts; the validator as WebAssembly |
 | F3 Checked and released | The version in effect; history of a metric | Data sources and profiles; data checks run and shown; impact; admission; release, in effect, roll back | Metadata and profiles; checks and release as services; a version in effect |
-| F4 With an agent, and recorded | Basis of any past number; my queries | The agent beside every form; who wrote what; an agent drafting a change; proposals | The authoring tools; provenance in drafts; execution records |
+| F4 With the assistant, and recorded | Basis of any past number; query history | The assistant beside every authoring page; who wrote what; a whole change drafted; descriptions and repairs in place; findings | The authoring tools; provenance in drafts; execution records |
 | F5 Run | — | — | Operations pages; service accounts; periodic review |
 
 The building can be spread. These parts depend on each other only where the table says, and each is a change of its own:
 
 | Part | Needs first | Unblocks |
 | --- | --- | --- |
-| Front-end shell: frame, routing, sign-in, the read-only pages | Gateway and session | Every page |
+| Front-end shell: sidebar, top bar, routing, sign-in, the read-only pages | Gateway and session | Every page |
 | Gateway and session: the services from a browser | — | The shell |
 | Identity in requests; grants; scope as security filters; scope in the basis | Gateway | Scoped Metrics, Access |
-| Assets and projection of a release, as a read service | — | The chain, generated model, lineage in F1 |
+| Assets and projection of a release, as a read service | — | The catalog, generated model, lineage in F1 |
 | Authoring service: drafts, change units, states, comments | Identity | Editors, Changes, review |
 | Validator as WebAssembly | — | Tier 1 in the browser |
 | Metadata and profile reader | Connections | Data sources, the helpers of the dataset editor |
 | Data checks as a service, on drafts | Authoring service | Checks tab, admission |
 | Release as a service; admission; version in effect | Authoring service | Releases |
-| Execution records | Identity | My queries, basis later, Operations |
-| Authoring tools for an agent; provenance | Authoring service | Chapter 7 |
+| Execution records | Identity | Query history, basis later, Operations |
+| Authoring tools for the assistant and agents; provenance; the assistant's panel | Authoring service | Chapter 7 |
 
 ## 14 The prototype
 
 `docs/design/prototype/index.html`, opened in a browser, with no server and made-up data. It is for deciding how pages read and flow, not a start of the front end's code.
 
-- It has every workspace and every page of chapters 3 to 11.
-- A switch at the top signs in as one of six people, or as the authoring agent, so that roles, grants and row scope can be seen to change what each sees.
-- Numbers are computed in the page from a few made-up rows, so a scope, a grant or a version put into effect visibly changes them. Validation findings, effective definitions, differences and generated cubes and views are computed from what is in the forms.
-- There is no model behind it: what the agent says is written beforehand, and the prototype says so where it shows it.
+- It has every page of chapters 3 to 11, in the frame of 3.1 and in the plain look of principle 12.
+- A switch at the top signs in as one of six people, or as an agent outside the product, so that roles, grants and row scope can be seen to change what each sees.
+- Numbers are computed in the page from a few made-up rows, so a scope, a grant or a version put into effect visibly changes them. Problems, effective definitions, differences and generated cubes and views are computed from what is in the editors.
+- There is no model behind it: what the assistant says is written beforehand or put together from the assets, and the panel says so.
+- In it the text of an asset is read-only; the form is where it is edited.
 - What it shows that is not built is everything; chapter 12 says what stands behind each page today.
 
 ## 15 Decisions and open questions
@@ -496,6 +550,14 @@ Decided by the owner on 2026-12-06:
 | 5 | The prototype shows agents and people defining things together, for metrics, datasets, views and the rest |
 | 6 | The prototype covers the product as comprehensively as possible, to the standard of a production capability; the building can be spread |
 
+Decided by the owner on 2026-12-07, after reviewing 0.2:
+
+| # | Decision |
+| --- | --- |
+| 7 | The product's features and prototype are planned with Databricks' product as the reference, from its public documentation |
+| 8 | The pages are plain: AI is a capability inside the work, and nothing looks made for show |
+| 9 | Conversation and the assistant are for the authoring side only. A number is asked by a structured query, never in words; serving calls no generative model |
+
 Open:
 
 | # | Question |
@@ -503,7 +565,9 @@ Open:
 | 1 | Where drafts and change units are kept: as files beside the assets in the repository, or in a database with the repository as the authority for what is released |
 | 2 | Whether a grant needs a second person, as a change to a definition does |
 | 3 | Whether a scope may also be stated on a time dimension ("the last two years only") |
-| 4 | A metric that is not granted is listed with its name and definition and can be asked for, as 0.2 designs it. To confirm: whether a name and a definition may be shown to everyone of a business line |
-| 5 | Whether confirming what an agent wrote is one act for a whole asset or has to be field by field |
+| 4 | A metric that is not granted is listed with its name and definition and can be asked for. To confirm: whether a name and a definition may be shown to everyone of a business line |
+| 5 | Whether confirming what the assistant drafted without being read is one act for a whole asset or has to be field by field |
 | 6 | Which languages the product speaks first |
 | 7 | The front end's own technology; nothing in this design depends on it |
+| 8 | Whether the text of an asset can be edited in the product, with the form following it, or stays the form's other view |
+| 9 | Which model stands behind the assistant, and where it runs. Nothing on the serving side depends on it |

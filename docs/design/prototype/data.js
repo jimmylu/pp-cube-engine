@@ -210,22 +210,13 @@ const PEOPLE = {
   guheng: { name: '顾衡', title: '发布审批人', group: '数据治理', roles: ['approver'] },
   bailu: { name: '白露', title: '域负责人', group: '理赔业务', roles: ['domain'] },
   weichuan: { name: '魏川', title: '运维人员', group: '平台运维', roles: ['operator'] },
-  // An agent is an actor with a list of tools. Approving, releasing and granting are not on it.
-  agent: { name: '编写智能体', title: '智能体，代沈拓起草', group: '数据平台', roles: ['agent'], agent: true },
+  // An agent outside the product is an actor with a list of tools. Approving, releasing and granting are not on it.
+  agent: { name: '外部智能体', title: '经编写接口接入，代沈拓起草', group: '数据平台', roles: ['agent'], agent: true },
 };
-const WORKSPACES = [
-  { id: 'home', name: '首页', sub: '待办 · 提议', roles: ['analyst', 'owner', 'engineer', 'approver', 'domain', 'operator', 'agent'], home: '#/home' },
-  { id: 'metrics', name: '指标', sub: '查找 · 询问', roles: ['analyst', 'owner', 'engineer', 'approver', 'domain'], home: '#/metrics' },
-  { id: 'model', name: '建模', sub: '表 · 数据集 · 视图 · 指标', roles: ['owner', 'engineer', 'approver', 'agent'], home: '#/model' },
-  { id: 'changes', name: '变更', sub: '草稿 · 评审', roles: ['owner', 'engineer', 'approver', 'agent'], home: '#/changes' },
-  { id: 'releases', name: '发布', sub: '准入 · 生效', roles: ['owner', 'engineer', 'approver'], home: '#/releases' },
-  { id: 'access', name: '访问', sub: '授权 · 范围', roles: ['domain'], home: '#/access/grants' },
-  { id: 'ops', name: '运维', sub: '服务 · 执行', roles: ['operator'], home: '#/ops' },
-];
 
-// ---------------------------------------------------------------- what an agent says
-// There is no model behind the prototype. These are what an authoring agent
-// would hand back: a value for a field, where it got it from, and how sure it is.
+// ---------------------------------------------------------------- what the assistant says
+// There is no model behind the prototype. These are what the assistant hands
+// back when asked to draft: a change to one field, and where it got it from.
 
 const AGENT = {
   dataset: {
