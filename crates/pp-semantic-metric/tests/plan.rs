@@ -290,6 +290,11 @@ fn a_plan_names_the_implementation_and_writes_a_cube_query_the_kernel_compiles()
                 "operator": "notEquals",
                 "values": ["EXPENSE"],
             }],
+            "order": [
+                ["claims_overview.paid_at", "asc"],
+                ["claims_overview.line_of_business", "asc"],
+                ["claims_overview.region_cd", "asc"],
+            ],
             "limit": 100,
         })
     );
@@ -345,6 +350,8 @@ fn a_plan_names_the_implementation_and_writes_a_cube_query_the_kernel_compiles()
         .columns
         .iter()
         .all(|column| column.kind != ColumnKind::Time));
+    // One value has no order to give.
+    assert!(whole.query.get("order").is_none() && alone.query.get("order").is_none());
 
     // The kernel compiles what was planned, on the model of the same release,
     // for each engine, and asks for exactly the planned members.

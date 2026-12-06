@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.15, public edition |
+| Version | 0.16, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -459,7 +459,7 @@ To callers, each asset has one definition in effect. A snapshot number is intern
 | 6 | Push down | Engine adapter: binds parameters, applies session properties, quotas, cancellation |
 | 7 | Result and basis | Evaluates the expression of a metric on several views; output limits; status; a number is returned only after its basis is recorded: the implementation chosen, why, and the snapshot |
 
-Step 5 exists, with its service, and is what runs today. Steps 3 and 4 exist as a library, for a metric on one view; of the other steps only pieces exist as libraries (chapter 9). There is no step that understands a phrase, and no generative model in the chain.
+Step 5 exists, with its service, and is what runs today. Steps 3 to 7 exist as libraries and a command, for a metric on one view and without a caller's identity: a query by business metric is planned, compiled, executed and answered with its basis. Steps 1 and 2 are not built. There is no step that understands a phrase, and no generative model in the chain.
 
 **Steps 3 and 4 as built**, as the library `pp-semantic-metric`. A query is written by business metric:
 
@@ -483,6 +483,17 @@ Step 5 exists, with its service, and is what runs today. Steps 3 and 4 exist as 
 - What cannot be answered is refused with a code, the place in the query and the reasons, as a value a program reads.
 
 Not built of these two steps: additivity and cardinality checks, a metric on several views, the asker's permissions as a condition of the choice, and filters other than `equals` and `notEquals`.
+
+**Steps 5 to 7 as built**, for Presto and Druid, as the library `pp-semantic-compute` and the tool `ppcube-metric`:
+
+- Everything is read from one release: its binding file and its model. A release is opened only if it is complete, and its model and binding file are the ones its record names by digest; what was changed after the release is not computed on.
+- The plan is compiled by the kernel for the engine of the chosen implementation's data source and executed there by `pp-semantic-execute`. Nothing but what the kernel compiled reaches an engine.
+- The rows of a plan come in one order whatever the engine: by time, then by the dimensions as asked.
+- The answer names its columns by what the caller asked for, a dimension or the business metric, never by a member. A time is written `2026-01-01T00:00:00`, the start of its span, and the metric is a number, on every engine.
+- The basis comes with every answer: the release with its digests; the business metric and its version; the implementation with what it computes and in what it differs from the primary one; every implementation with why it was or was not taken; the query as asked, the Cube query and the time zone; and the statement by the kernel's fingerprint and the digest of its SQL.
+- A failure says which step failed. An engine's failure is its kind, without the engine's text.
+
+Not built of these steps: an execution record that is kept, with a number to ask the basis by; the time the data is of; the asker's identity, row-level scope and quotas; output limits and masking; cancellation by the caller; and Doris.
 
 ### 7.2 Services
 
@@ -583,7 +594,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is. The data checks of tier 3 exist as `pp-semantic-check` for Presto and Druid: dry runs, unique grains, join keys, baselines and the primary implementation (5.4). A release keeps their report and, when it is told to, requires that every check ran and passed (8.2). Of P2, the first piece exists: `pp-semantic-metric` checks a query by business metric against the binding file of a release, chooses the implementation that answers and writes the Cube query (7.1); nothing executes a plan yet.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is. The data checks of tier 3 exist as `pp-semantic-check` for Presto and Druid: dry runs, unique grains, join keys, baselines and the primary implementation (5.4). A release keeps their report and, when it is told to, requires that every check ran and passed (8.2). Of P2, the first piece exists: `pp-semantic-metric` checks a query by business metric against the binding file of a release, chooses the implementation that answers and writes the Cube query (7.1). The second: `pp-semantic-compute` computes such a query on a release, on Presto or Druid, and answers with the basis; no service offers it yet, and no record of an execution is kept.
 
 ## 10 Decisions
 

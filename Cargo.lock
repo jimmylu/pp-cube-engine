@@ -1383,6 +1383,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "pp-semantic-compute"
+version = "0.2.0"
+dependencies = [
+ "insta",
+ "pp-cube-compile",
+ "pp-cube-conformance",
+ "pp-cube-model",
+ "pp-semantic-execute",
+ "pp-semantic-metric",
+ "pp-semantic-projection",
+ "pp-semantic-release",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "pp-semantic-execute"
 version = "0.2.0"
 dependencies = [
