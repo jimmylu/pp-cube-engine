@@ -1464,6 +1464,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "pp-semantic-service"
+version = "0.2.0"
+dependencies = [
+ "pp-cube-compile",
+ "pp-cube-conformance",
+ "pp-semantic-compute",
+ "pp-semantic-execute",
+ "pp-semantic-metric",
+ "pp-semantic-release",
+ "prost",
+ "protoc-bin-vendored",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
+]
+
+[[package]]
 name = "prettyplease"
 version = "0.2.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.16, public edition |
+| Version | 0.17, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -459,7 +459,7 @@ To callers, each asset has one definition in effect. A snapshot number is intern
 | 6 | Push down | Engine adapter: binds parameters, applies session properties, quotas, cancellation |
 | 7 | Result and basis | Evaluates the expression of a metric on several views; output limits; status; a number is returned only after its basis is recorded: the implementation chosen, why, and the snapshot |
 
-Step 5 exists, with its service, and is what runs today. Steps 3 to 7 exist as libraries and a command, for a metric on one view and without a caller's identity: a query by business metric is planned, compiled, executed and answered with its basis. Steps 1 and 2 are not built. There is no step that understands a phrase, and no generative model in the chain.
+Step 5 exists, with its service, and is what runs today. Steps 3 to 7 exist as libraries and a command, for a metric on one view and without a caller's identity: a query by business metric is planned, compiled, executed and answered with its basis. Step 1 exists as a gRPC service of its own (7.2). Of step 2 there is a token, which admits a caller and does not identify one. There is no step that understands a phrase, and no generative model in the chain.
 
 **Steps 3 and 4 as built**, as the library `pp-semantic-metric`. A query is written by business metric:
 
@@ -510,6 +510,23 @@ All read-only, by stable identifier. The input is an identifier or a structured 
 | Execution basis | The definition, implementation, snapshot and data time behind an execution number |
 
 Two paths share assets, permissions and records: standard metric analysis by business metric, and table analysis within the query limits of a released dataset. A table-analysis result is marked as such and never passes for a standard metric.
+
+**As built**, the metric service is a process of its own, `ppcube-metric-service` (`pp-semantic-service`), beside the compile service and not inside it:
+
+| Call | Is the service of the table | Returns |
+| --- | --- | --- |
+| `Compute` | Compute | Rows by dimension and business metric with the basis; or a refusal; or which step failed |
+| `Check` | Check | The plan: the implementation, every implementation considered, the Cube query; or a refusal. Reaches no engine |
+| `ListMetrics`, `GetMetric` | Read definition, Compare implementations | The business metrics of a release; one metric with its implementations side by side: profile, coverage, dimensions, what each computes and in what it differs from the primary |
+
+- The compile service goes on compiling and holds no credential of an engine. The metric service embeds the kernel as a library, reads releases from the repository and holds the connections. A fault or a leak in it does not reach the compile service.
+- Every request names the business line and the version. Nothing yet says which version is in effect; a release is opened when first asked for, held to its record, and kept, since it never changes.
+- A refusal (the query cannot be answered; correct it) and a failure (the query is fine; a step failed) are different results, and neither is a transport error. A transport error is for the caller's token, a request without a release, and a service that is computing as much as it may.
+- No more queries are computed at once than the host allows. One more is turned away at once and does not wait in a queue with an engine behind it.
+- Beyond this host the listener needs TLS and a token, as the compile service does. The token says a caller may ask; it does not say who asks, so there is no row-level scope yet.
+- The service adds no rule about metrics: what it returns is the library's answer, refusal or failure, as messages.
+
+Not built: available dimensions and dimension values; the execution basis by a number, which needs executions to be kept; the caller's identity and what follows from it; which version is in effect; client libraries; metrics of the service itself; and Doris.
 
 ### 7.3 Permissions
 
@@ -594,7 +611,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is. The data checks of tier 3 exist as `pp-semantic-check` for Presto and Druid: dry runs, unique grains, join keys, baselines and the primary implementation (5.4). A release keeps their report and, when it is told to, requires that every check ran and passed (8.2). Of P2, the first piece exists: `pp-semantic-metric` checks a query by business metric against the binding file of a release, chooses the implementation that answers and writes the Cube query (7.1). The second: `pp-semantic-compute` computes such a query on a release, on Presto or Druid, and answers with the basis; no service offers it yet, and no record of an execution is kept.
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is. The data checks of tier 3 exist as `pp-semantic-check` for Presto and Druid: dry runs, unique grains, join keys, baselines and the primary implementation (5.4). A release keeps their report and, when it is told to, requires that every check ran and passed (8.2). Of P2, the first piece exists: `pp-semantic-metric` checks a query by business metric against the binding file of a release, chooses the implementation that answers and writes the Cube query (7.1). The second: `pp-semantic-compute` computes such a query on a release, on Presto or Druid, and answers with the basis. The third: `pp-semantic-service` offers it over gRPC, as a process beside the compile service (7.2); no record of an execution is kept, and no client library speaks to it yet.
 
 ## 10 Decisions
 
@@ -620,6 +637,15 @@ Decided by the owner on 2026-12-02:
 | 11 | The implementations of one business metric are told apart by a declared profile and a computed effective definition; reconciliation is a condition of release |
 | 12 | The vocabulary of a technical metric follows dbt's metric specification where it fits, without a promise of compatibility; a filter is the kernel's structured filter, not SQL |
 
+Decided by the owner on 2026-12-05 and 2026-12-06:
+
+| # | Decision |
+| --- | --- |
+| 13 | After the data checks, the compute loop comes first: the plan of a query by business metric, its computation, the metric service, a client. Authoring for people who are not engineers comes after |
+| 14 | The metric service is a process of its own that embeds the kernel as a library. The compile service stays as it is: it compiles and holds no credential of an engine |
+| 15 | A request to the metric service names the business line and the version. A pointer to the version in effect, switching and rollback are a later change |
+| 16 | Execution on Doris waits. Doris 2.1.8 answers a prepare with a packet two bytes short of MySQL's protocol, which the maintained clients in Rust do not read, and it has no prepared statements in SQL |
+
 ## 11 Open
 
 | # | Question |
@@ -627,7 +653,7 @@ Decided by the owner on 2026-12-02:
 | 1 | Whether drafts and change units also live in object storage, or in the index database as this document assumes |
 | 2 | The cost of moving the upstream pin, which has not moved since the kernel was built; see the kernel design, 6.9 and 6.10 |
 | 3 | Who owns each of the two contracts: the kernel's Cube contract and the semantic meta-model |
-| 4 | How the service interfaces of today's compile service merge with the new authoring, release and serving interfaces |
+| 4 | How the interfaces for authoring and release, which are not built, sit beside the two services there are. Serving is decided: a service of its own (decision 14) |
 | 5 | How the inputs of a technical metric on several views are obtained: one query on the cubes behind the views, which the kernel merges by fact, or one query a view, merged by the service; and which time member aligns two facts |
 | 6 | Whether the baseline should admit a join from a dimension's dataset to a fact, which would let one view reach two facts and such a metric be one measure |
 | 7 | Whether a filter on a calculated input is pushed down into the measures the calculation uses, or stays refused as it is now |

@@ -82,16 +82,20 @@ impl fmt::Display for ReleaseError {
 
 impl std::error::Error for ReleaseError {}
 
-/// A version as the model store names one: letters, digits, `.`, `_`, `-`.
-pub(crate) fn version_name(name: &str) -> bool {
+/// Whether `name` is a version as the model store names one: letters,
+/// digits, `.`, `_`, `-`, starting with a letter or a digit. Such a name
+/// has no `/` and is not `..`, so it is one level of a key and nothing else.
+pub fn version_name(name: &str) -> bool {
     let mut bytes = name.bytes();
     bytes.next().is_some_and(|b| b.is_ascii_alphanumeric())
         && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
         && name.len() <= 64
 }
 
-/// A business line as the model store names one: one to three levels.
-pub(crate) fn line_name(line: &str) -> bool {
+/// Whether `line` is a business line as the model store names one: one to
+/// three levels of lower-case letters, digits, `_` and `-`. No level is
+/// empty or begins with a dot.
+pub fn line_name(line: &str) -> bool {
     let level = |name: &str| {
         let mut bytes = name.bytes();
         bytes
