@@ -7,6 +7,12 @@ import dev.ppcube.client.CubeEngineClient;
 import dev.ppcube.client.Compilation;
 import dev.ppcube.client.CompileRefusedException;
 import dev.ppcube.client.CompiledQuery;
+import dev.ppcube.client.MetricAnswer;
+import dev.ppcube.client.MetricClient;
+import dev.ppcube.client.MetricFailedException;
+import dev.ppcube.client.MetricQuery;
+import dev.ppcube.client.MetricRefusedException;
+import dev.ppcube.client.MetricSummary;
 import dev.ppcube.engine.v1.CubeMeta;
 import dev.ppcube.engine.v1.GetMetaResponse;
 import io.grpc.Status;
@@ -37,6 +43,10 @@ import java.util.stream.Collectors;
  * warehouse with its parameters bound and its session properties applied, and show the rows.
  * The kernel never sees the warehouse, and the warehouse never sees a Cube query.
  *
+ * <p>It also asks the metric service: a question by business metric, with no view, measure or
+ * SQL in the portal's hands at all. The service chooses the implementation, compiles, executes
+ * and answers with the rows and what they rest on, which the portal keeps beside the numbers.
+ *
  * <p>Configuration comes from the environment, as in a container; see {@code run.sh}.
  */
 public final class Portal {
@@ -51,6 +61,9 @@ public final class Portal {
   private int answered;
   private int refused;
   private int served;
+  private int metricsAsked;
+  private int metricsAnswered;
+  private int metricsRefused;
   private final List<String> wrong = new ArrayList<>();
 
   private Portal(CubeEngineClient kernel, String warehouseUrl, JsonNode portal) {
@@ -82,6 +95,14 @@ public final class Portal {
       // Another session of a user already seen: the SQL is compiled again, cheaply,
       // and the fingerprint finds the rows without the warehouse.
       back.dashboard(portal.get("users").get(0));
+      // The governed metrics, where the portal is given a metric service.
+      String metricTarget = System.getenv("PPCUBE_METRIC_TARGET");
+      if (metricTarget != null && !metricTarget.isEmpty() && portal.has("metrics")) {
+        try (MetricClient metrics =
+            MetricClient.to(metricTarget).trust(Paths.get(env("PPCUBE_CA"))).token(token).build()) {
+          back.metrics(metrics, portal.get("metrics"));
+        }
+      }
       System.exit(back.summary());
     }
   }
@@ -343,10 +364,146 @@ public final class Portal {
     return null;
   }
 
+  /** The questions by business metric: asked of the metric service, on one release. */
+  private void metrics(MetricClient service, JsonNode metrics) throws Exception {
+    String line = metrics.get("businessLine").asText();
+    String version = metrics.get("version").asText();
+    List<MetricSummary> offered = null;
+    // The service starts beside the portal; a portal that asks at once waits a moment.
+    for (int attempt = 0; offered == null; attempt++) {
+      try {
+        offered = service.metrics(line, version);
+      } catch (StatusRuntimeException notYet) {
+        if (attempt == 60 || notYet.getStatus().getCode() != Status.Code.UNAVAILABLE) {
+          throw notYet;
+        }
+        Thread.sleep(1000);
+      }
+    }
+    System.out.printf("== Governed metrics, release %s/%s%n", line, version);
+    for (MetricSummary metric : offered) {
+      System.out.printf(
+          "  %-22s %s, by %s%n",
+          metric.id(), metric.name(), String.join(" then ", metric.implementations()));
+    }
+    System.out.println();
+    for (JsonNode question : metrics.get("questions")) {
+      metric(service, line, version, question);
+    }
+  }
+
+  private void metric(MetricClient service, String line, String version, JsonNode question)
+      throws Exception {
+    String name = question.get("name").asText();
+    metricsAsked++;
+    System.out.printf("-- %s%n", question.get("title").asText());
+    MetricQuery query =
+        MetricQuery.of(line, version, JSON.writeValueAsString(question.get("query")))
+            .requestId(name)
+            .build();
+    JsonNode known = question.get("refused");
+    MetricAnswer answer;
+    try {
+      answer = service.compute(query);
+    } catch (MetricRefusedException refusal) {
+      // The query cannot be answered as it is; the code says what a portal does next.
+      System.out.printf("   refused (%s): %s%n", refusal.code(), refusal.getMessage());
+      if (known == null) {
+        wrong.add("metrics/" + name + ": refused, " + refusal.code());
+      } else if (!known.get("code").asText().equals(refusal.code().name())
+          || (known.has("at") && !known.get("at").asText().equals(refusal.at()))
+          || (known.has("reason")
+              && (refusal.consideredJson() == null
+                  || !refusal.consideredJson().contains("\"" + known.get("reason").asText() + "\"")))) {
+        wrong.add("metrics/" + name + ": refused otherwise than expected, " + refusal.code());
+      } else {
+        metricsRefused++;
+        System.out.printf("   %s%n", known.get("then").asText());
+      }
+      System.out.println();
+      return;
+    } catch (MetricFailedException failure) {
+      // The query was fine and a step failed: not the user's to correct.
+      System.out.printf("   failed (%s): %s%n%n", failure.kind(), failure.getMessage());
+      wrong.add("metrics/" + name + ": " + failure.kind() + ", " + failure.getMessage());
+      return;
+    }
+    if (known != null) {
+      wrong.add("metrics/" + name + ": answered, and a refusal was expected");
+      return;
+    }
+    // What the numbers rest on: kept with them, and shown here in short.
+    JsonNode basis = JSON.readTree(answer.basisJson());
+    String implementation = basis.get("implementation").get("technical_metric").asText();
+    System.out.printf(
+        "   %s, release %s/%s, statement %s%n",
+        implementation,
+        basis.get("release").get("line").asText(),
+        basis.get("release").get("version").asText(),
+        basis.get("statement").get("fingerprint").asText().substring(0, 12));
+    System.out.printf("   computes: %s%n", basis.get("implementation").get("definition").asText());
+    List<String> columns = new ArrayList<>();
+    for (MetricAnswer.Column column : answer.columns()) {
+      columns.add(column.id());
+    }
+    System.out.printf("   %s%n", String.join(" | ", columns));
+    for (List<Object> row : answer.rows()) {
+      System.out.printf(
+          "   %s%n", row.stream().map(Portal::shown).collect(Collectors.joining(" | ")));
+    }
+    JsonNode expect = question.get("expect");
+    String difference = metricDifference(expect, implementation, columns, answer.rows());
+    if (difference == null) {
+      metricsAnswered++;
+    } else {
+      System.out.printf("   WRONG: %s%n", difference);
+      wrong.add("metrics/" + name + ": " + difference);
+    }
+    System.out.println();
+  }
+
+  /** How a metric's answer differs from the one worked out by hand; {@code null} when it does not. */
+  private static String metricDifference(
+      JsonNode expect, String implementation, List<String> columns, List<List<Object>> rows) {
+    if (!expect.get("implementation").asText().equals(implementation)) {
+      return "answered by " + implementation;
+    }
+    List<String> expected = new ArrayList<>();
+    expect.get("columns").forEach(column -> expected.add(column.asText()));
+    if (!expected.equals(columns)) {
+      return "columns " + columns;
+    }
+    JsonNode expectedRows = expect.get("rows");
+    if (expectedRows.size() != rows.size()) {
+      return rows.size() + " rows, expected " + expectedRows.size();
+    }
+    for (int at = 0; at < rows.size(); at++) {
+      for (int cell = 0; cell < columns.size(); cell++) {
+        JsonNode wanted = expectedRows.get(at).get(cell);
+        Object got = rows.get(at).get(cell);
+        boolean same =
+            wanted.isNull()
+                ? got == null
+                : wanted.isNumber()
+                    ? got instanceof Double && Math.abs((Double) got - wanted.asDouble()) < 1e-9
+                    : wanted.asText().equals(got);
+        if (!same) {
+          return "row " + (at + 1) + ", " + columns.get(cell) + ": " + got + ", expected " + wanted;
+        }
+      }
+    }
+    return null;
+  }
+
   private int summary() {
     System.out.printf(
         "%d questions asked: %d answered as expected, %d refused as expected, %d served from the cache%n",
         asked, answered, refused, served);
+    if (metricsAsked > 0) {
+      System.out.printf(
+          "%d metric questions asked: %d answered as expected, %d refused as expected%n",
+          metricsAsked, metricsAnswered, metricsRefused);
+    }
     if (wrong.isEmpty()) {
       System.out.println("example: PASSED");
       return 0;

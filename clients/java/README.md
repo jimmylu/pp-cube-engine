@@ -121,8 +121,9 @@ what the service's engine account sees. It belongs to a back end, and the back
 end decides what its own users may ask. The default deadline is ninety
 seconds, since a computation waits for an engine.
 
-There is no runnable example of this client yet; the one in
-`examples/insurance-analytics` uses the compile service.
+A complete, runnable use is in
+[examples/insurance-analytics](../../examples/insurance-analytics): the portal's
+Java back end asks the metric service on a release in the example's store.
 
 ## Building
 

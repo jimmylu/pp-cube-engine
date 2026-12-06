@@ -1,0 +1,165 @@
+{
+  "assets": [
+    {
+      "digest": "sha256:54a980997b09d589985bb62bdbcf57f6703a46e683a7491f282a08e3b63a0ffc",
+      "id": "claim_rows",
+      "kind": "datasets",
+      "version": 1
+    },
+    {
+      "digest": "sha256:0c0c9965d831fc1fe3b32b01f11b6b328fa7d85d2ce7ad1bb767d4abaadd156b",
+      "id": "payment_rows",
+      "kind": "datasets",
+      "version": 1
+    },
+    {
+      "digest": "sha256:c6d208d9195ce82ce355732fcd56d7d41cc91e1842c5001e8322f73973133b49",
+      "id": "policy_rows",
+      "kind": "datasets",
+      "version": 1
+    },
+    {
+      "digest": "sha256:904d2fe060ed1abd32c3ec4767588a98690fc284e13373050324da29081d7666",
+      "id": "product_rows",
+      "kind": "datasets",
+      "version": 1
+    },
+    {
+      "digest": "sha256:ea7562bd16690f879ce4509cb63ba4a7e227ca28d33098eec613e08e79a76f06",
+      "id": "loss_cause",
+      "kind": "dimensions",
+      "version": 1
+    },
+    {
+      "digest": "sha256:6510356c9f0538e11a62046a1d9f2004a6bc8bf21d19a890bb88bfd669a0fae4",
+      "id": "loss_line",
+      "kind": "dimensions",
+      "version": 1
+    },
+    {
+      "digest": "sha256:b9bd198950b1ff670689828534660037631b9cccd1619b29468ece4f04fe7fa7",
+      "id": "payment_date",
+      "kind": "dimensions",
+      "version": 1
+    },
+    {
+      "digest": "sha256:244e9df8b05b81ce6303f6d535274e800e3e22c512612c627c6bec69fb911086",
+      "id": "payment_kind",
+      "kind": "dimensions",
+      "version": 1
+    },
+    {
+      "digest": "sha256:919e89f8d7b5e63fb42fa83f88fa29ac6ff5798e9f699c5e8b6c7a1ea649274a",
+      "id": "collision_paid",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:3498f496231924997dd3a962aff65915060549ed85e9ed23b1a9c057b835f98a",
+      "id": "indemnity_severity",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:49a40575e0cd7ba808c45258cb68db6c1bf9ebf1f6392456e630bf50c367952e",
+      "id": "paid_change",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:d250b42ceb19c4ebe61b7b1fe400c03937334155017b77dcaa45b6e31134504a",
+      "id": "paid_losses",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:87fe475eac10e2dd39217d4b014d3d30da9eee55d2e1070ee360e60099116db2",
+      "id": "paid_net_of_expenses",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:d5df50779385535690aa249379e83cf8f01cd5d2484accd5c81de41a9da95888",
+      "id": "paid_per_claim",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:1c19ebd8650efb7fab777c5b6c74aea00480e4af36309f9aa390bed986aa6fdd",
+      "id": "paid_prior_year",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:6a22e85265a04163e0c1381e7768cd4b9472a6acb5730ed533735adf91186a95",
+      "id": "paid_year_to_date",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:12e1c68e2bd81f582083f1a267cbb7de58ba32450748b9a434767ced472afb4d",
+      "id": "m_collision_paid",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:457a864952811e901d72b82d3866407adce92ec3c8420d97f670ffa35d35cabf",
+      "id": "m_indemnity_severity",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:ac5ecf459cfca82a9a197492bb617a49cc07e4daa0a7ad5998d90845f8e2101c",
+      "id": "m_net_of_expenses",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:fd1805fbaacba166874cd9526821295f3ad1be95aef9dba681f6353bec2bb0a2",
+      "id": "m_paid",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:f603644b08bd8cfb81f0ef4cf71dffa43a7af49f39f841a5c2bf2ad088b06988",
+      "id": "m_paid_change",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:3d6c764e683b926a93a240df9de04bde97a1d6b8f3390d409d713b369cf769aa",
+      "id": "m_paid_per_claim",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:57929b762263ddaee367b37a9458bc3c72b66933036db2c39b701112e6ea7933",
+      "id": "m_paid_prior_year",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:b80ed9122127a2ac4e425a664d19247d8a8eb134effa7dde9eaa9cf7ddef67b2",
+      "id": "m_paid_ytd",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:4a19b927f4e3a071abcf2d852ec0ccf9a0ae50a27de9af4b57097e46d9c94025",
+      "id": "paid_claims",
+      "kind": "views",
+      "version": 1
+    }
+  ],
+  "bindings": {
+    "digest": "sha256:a2458718480126accbb41f85ad52ded3b34c5792d644169197844f983b271a3f",
+    "path": "bindings.json"
+  },
+  "checks": null,
+  "model": {
+    "digest": "sha256:755040957543ee8abc33eb0920d1230a725b08d7f6f765b78f6ca44dcaea9252",
+    "path": "models/2026-12"
+  },
+  "schema": 1,
+  "version": "2026-12"
+}

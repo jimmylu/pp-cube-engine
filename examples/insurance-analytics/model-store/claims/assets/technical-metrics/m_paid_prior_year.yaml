@@ -1,0 +1,8 @@
+id: m_paid_prior_year
+version: 1
+implements: { metric: paid_prior_year, version: 1 }
+view: paid_claims
+type: simple
+input: { name: paid, offset_window: 1 year }
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

@@ -1,0 +1,25 @@
+cubes:
+- name: claim_rows
+  sql_table: dw.ins_claim
+  data_source: warehouse
+  public: false
+  joins:
+  - name: policy_rows
+    relationship: many_to_one
+    sql: '{CUBE}.policy_id = {policy_rows.policy_id}'
+  dimensions:
+  - name: claim_id
+    sql: '{CUBE}.claim_id'
+    type: number
+    primary_key: true
+  - name: policy_id
+    sql: '{CUBE}.policy_id'
+    type: number
+    primary_key: false
+  - name: cause_cd
+    sql: '{CUBE}.cause_cd'
+    type: string
+    primary_key: false
+  measures:
+  - name: claim_count
+    type: count

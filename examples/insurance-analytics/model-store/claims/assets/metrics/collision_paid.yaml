@@ -1,0 +1,5 @@
+id: collision_paid
+version: 1
+name: Paid on collisions
+definition: Paid losses on claims caused by a collision.
+owner: claims-analytics

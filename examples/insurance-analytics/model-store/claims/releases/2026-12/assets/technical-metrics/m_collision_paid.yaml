@@ -1,0 +1,11 @@
+id: m_collision_paid
+version: 1
+implements: { metric: collision_paid, version: 1 }
+view: paid_claims
+type: simple
+input:
+  name: paid
+  filter:
+    - { member: cause_cd, operator: equals, values: [COLLISION] }
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

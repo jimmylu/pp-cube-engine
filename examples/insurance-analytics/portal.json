@@ -869,5 +869,147 @@
         }
       ]
     }
-  ]
+  ],
+  "metrics": {
+    "about": "Questions by business metric, asked of the metric service on a release. A question names a business metric and dimensions by their ids; the service chooses the implementation, compiles, executes on the warehouse and returns the rows with what they rest on. `expect` is worked out by hand from the same warehouse rows. The metric service does not know who asks yet, so these are head-office questions without a row-level rule.",
+    "businessLine": "claims",
+    "version": "2026-12",
+    "questions": [
+      {
+        "name": "m_paid_by_line",
+        "title": "Paid losses by line of business",
+        "query": {
+          "metric": "paid_losses",
+          "dimensions": [
+            "loss_line"
+          ]
+        },
+        "expect": {
+          "columns": [
+            "loss_line",
+            "paid_losses"
+          ],
+          "implementation": "m_paid",
+          "rows": [
+            [
+              "LIABILITY",
+              3400
+            ],
+            [
+              "MOTOR",
+              5450
+            ],
+            [
+              "PROPERTY",
+              300
+            ]
+          ]
+        }
+      },
+      {
+        "name": "m_severity_by_line_2026",
+        "title": "Indemnity severity by line of business, 2026",
+        "query": {
+          "metric": "indemnity_severity",
+          "dimensions": [
+            "loss_line"
+          ],
+          "time": {
+            "from": "2026-01-01",
+            "to": "2026-12-31"
+          }
+        },
+        "expect": {
+          "columns": [
+            "loss_line",
+            "indemnity_severity"
+          ],
+          "implementation": "m_indemnity_severity",
+          "rows": [
+            [
+              "LIABILITY",
+              3000
+            ],
+            [
+              "MOTOR",
+              2250
+            ],
+            [
+              "PROPERTY",
+              300
+            ]
+          ]
+        }
+      },
+      {
+        "name": "m_motor_paid_by_month",
+        "title": "Motor paid losses by month, 2026",
+        "query": {
+          "metric": "paid_losses",
+          "time": {
+            "from": "2026-01-01",
+            "to": "2026-12-31",
+            "granularity": "month"
+          },
+          "filters": [
+            {
+              "dimension": "loss_line",
+              "operator": "equals",
+              "values": [
+                "MOTOR"
+              ]
+            }
+          ]
+        },
+        "expect": {
+          "columns": [
+            "payment_date",
+            "paid_losses"
+          ],
+          "implementation": "m_paid",
+          "rows": [
+            [
+              "2026-03-01T00:00:00",
+              500
+            ],
+            [
+              "2026-05-01T00:00:00",
+              4000
+            ],
+            [
+              "2026-06-01T00:00:00",
+              250
+            ]
+          ]
+        }
+      },
+      {
+        "name": "m_year_to_date_without_a_period",
+        "title": "Paid losses, year to date, with no period chosen",
+        "query": {
+          "metric": "paid_year_to_date"
+        },
+        "refused": {
+          "code": "NO_IMPLEMENTATION",
+          "reason": "period_required",
+          "then": "The portal asks the user for a period: a year to date has none by itself."
+        }
+      },
+      {
+        "name": "m_paid_by_branch",
+        "title": "Paid losses by branch",
+        "query": {
+          "metric": "paid_losses",
+          "dimensions": [
+            "branch"
+          ]
+        },
+        "refused": {
+          "code": "UNKNOWN_DIMENSION",
+          "at": "dimensions[0]",
+          "then": "The portal offers only dimensions the release has; this one is not released for claims."
+        }
+      }
+    ]
+  }
 }

@@ -18,5 +18,8 @@ pp-semantic-projection = { path = "../pp-semantic-projection" }
 serde_json = "1.0.154"
 
 [dev-dependencies]
+# The example under `examples/` holds a release and metric questions; a test holds them true.
+pp-semantic-metric = { path = "../pp-semantic-metric" }
+pp-semantic-release = { path = "../pp-semantic-release" }
 # Same pin as pp-cube-compile; see the note there.
 insta = { version = "~1.43", default-features = false }

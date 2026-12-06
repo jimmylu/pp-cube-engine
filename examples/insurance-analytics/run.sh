@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the example end to end: the compile service and a warehouse in containers,
-# and the portal's back end asking its questions through both.
+# Runs the example end to end: the compile service, the metric service and a
+# warehouse in containers, and the portal's back end asking its questions.
 #
 #   ./run.sh           start, load, ask, check, stop: the Java back end
 #   ./run.sh python    the same with the Python back end
@@ -70,6 +70,10 @@ docker compose up --detach --quiet-pull --no-build >/dev/null
 port() { docker compose port "$1" "$2" | sed 's/.*://'; }
 
 export PPCUBE_TARGET="localhost:$(port pp-cube-engine 50051)"
+# The Java back end asks the metric service too; there is no Python client of it yet.
+if [[ "$APP" == java ]]; then
+  export PPCUBE_METRIC_TARGET="localhost:$(port metrics 50061)"
+fi
 export PPCUBE_CA="$SECRETS/tls.crt"
 export PPCUBE_TOKEN_FILE="$SECRETS/read.token"
 export WAREHOUSE_URL="jdbc:presto://localhost:$(port warehouse 8080)/memory/dw"
@@ -98,5 +102,7 @@ set -e
 if [[ $status -ne 0 ]]; then
   echo "example: the service's last lines:" >&2
   docker compose logs --tail 20 pp-cube-engine >&2 || true
+  echo "example: the metric service's last lines:" >&2
+  docker compose logs --tail 20 metrics >&2 || true
 fi
 exit $status

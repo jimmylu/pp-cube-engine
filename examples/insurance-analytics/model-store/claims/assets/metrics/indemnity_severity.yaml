@@ -1,0 +1,5 @@
+id: indemnity_severity
+version: 1
+name: Indemnity severity
+definition: Indemnity paid in the period, without claim expenses, divided by the claims paid on.
+owner: claims-analytics

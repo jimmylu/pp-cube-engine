@@ -1,0 +1,11 @@
+id: m_paid_per_claim
+version: 1
+implements: { metric: paid_per_claim, version: 1 }
+view: paid_claims
+type: derived
+expr: total / claims
+inputs:
+  - { name: m_paid, alias: total }
+  - { name: claim_count, alias: claims }
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

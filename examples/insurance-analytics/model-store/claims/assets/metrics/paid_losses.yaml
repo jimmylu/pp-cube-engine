@@ -1,0 +1,5 @@
+id: paid_losses
+version: 1
+name: Paid losses
+definition: Everything paid on claims in the period.
+owner: claims-analytics
