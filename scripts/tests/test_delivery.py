@@ -138,7 +138,10 @@ class DeliveryTests(unittest.TestCase):
                 ('scripts/engines/druid-container.py', True), ('scripts/check.sh', True),
                 ('Cargo.lock', True), ('.github/workflows/engines.yml', True),
                 ('docs/agents/delivery.md\0scripts/dev', False),
-                ('openspec/specs/dialect-doris/spec.md', False), ('scripts/check.sh.bak', False)]:
+                ('openspec/specs/dialect-doris/spec.md', False), ('scripts/check.sh.bak', False),
+                # Markdown is taken out again: a README under crates/ starts no engine.
+                ('crates/pp-cube-dialect/README.md', False), ('templates/README.md', False),
+                ('crates/pp-cube-dialect/README.md\0crates/pp-cube-dialect/src/lib.rs', True)]:
             with self.subTest(changed=changed), \
                  patch.object(dev, 'git', return_value=changed + '\0') as git:
                 self.assertIs(dev.engines_expected(bound), expected)

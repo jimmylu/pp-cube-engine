@@ -355,14 +355,14 @@ def latest_t0(checks):
 ENGINE_CHECKS = ('presto-smoke', 'doris-smoke', 'druid-smoke', 'cube-core')
 ENGINE_TRIGGER_PATHS = ('crates/**', 'templates/**', 'scripts/engines/**', 'scripts/check.sh',
                         'scripts/vendor-sync.sh', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml',
-                        '.github/workflows/engines.yml')
+                        '.github/workflows/engines.yml', '!**/*.md')
 
 
 # The slow build checks. Keep both tuples in step with .github/workflows/build.yml.
 BUILD_CHECKS = ('image', 'aarch64')
 BUILD_TRIGGER_PATHS = ('Dockerfile', '.dockerignore', 'Cargo.toml', 'Cargo.lock',
                        'rust-toolchain.toml', 'scripts/image-check.sh', 'scripts/vendor-sync.sh',
-                       '.github/workflows/build.yml')
+                       '.github/workflows/build.yml', '!**/*.md')
 
 
 # The Java and Python clients and the example that runs them. Keep both tuples in step with
@@ -371,15 +371,18 @@ CLIENT_CHECKS = ('java-client', 'java-example', 'python-client', 'python-example
 CLIENT_TRIGGER_PATHS = ('clients/**', 'examples/**', 'crates/**', 'templates/**', 'deploy/**',
                         'Dockerfile', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml',
                         'scripts/check.sh', 'scripts/vendor-sync.sh',
-                        '.github/workflows/clients.yml')
+                        '.github/workflows/clients.yml', '!**/*.md')
 
 
 def triggered(bound, patterns):
     """Whether this diff touches a path of a workflow's pull_request filter."""
     changed = git('diff', '--no-renames', '--name-only', '-z',
                   bound['base'] + '...' + bound['head']).split('\0')[:-1]
+    # The one negation the workflows use, as their last pattern: Markdown is taken out again.
+    if '!**/*.md' in patterns:
+        changed = [path for path in changed if not path.endswith('.md')]
     return any(path.startswith(pattern[:-2]) if pattern.endswith('/**') else path == pattern
-               for path in changed for pattern in patterns)
+               for path in changed for pattern in patterns if not pattern.startswith('!'))
 
 
 def engines_expected(bound):

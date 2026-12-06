@@ -4,6 +4,7 @@
 #
 #   scripts/check.sh fast          before every commit
 #   scripts/check.sh ci            before a pull request; this is the t0 check
+#   scripts/check.sh scope         what this change needs: prints scope= and cargo=
 #   scripts/check.sh conformance   the kernel's Presto SQL against pinned Cube Core
 #   scripts/check.sh engines       live-compiled manifest on a prepared Presto
 #   scripts/check.sh engines-container  the same on a disposable pinned Presto
@@ -37,6 +38,17 @@ UPSTREAM_WS="$VENDOR/rust/cube"
 # .github/workflows/gate.yml.
 HARNESS_RE='^(\.github/|scripts/|\.agents/|\.claude/|\.codex/|\.omp/|docs/agents/|(.*/)?AGENTS\.md$|CLAUDE\.md$|deny\.toml$|clippy\.toml$|rustfmt\.toml$|\.rustfmt\.toml$|typos\.toml$|_typos\.toml$|taplo\.toml$|\.taplo\.toml$|rust-toolchain\.toml$)'
 
+# A change of documentation only: design documents and their prototype, specs
+# and archived changes, READMEs and any other Markdown. Such a change cannot
+# alter what a crate compiles to or how a test of code ends, so `fast` and `ci`
+# run the steps that read documents and leave the rest. Anything else in a
+# change, one file is enough, makes it a change of code.
+DOCS_RE='^(docs/|openspec/|(.*/)?[^/]+\.md$)'
+# The documents that tests in crates/ read. A change to one of them still runs
+# those tests, and only those; see check_document_tests.
+TESTED_DOCS_RE='^(docs/design/[^/]+\.md|docs/design/cn/[^/]+\.md|docs/integration-testing[^/]*\.md|tools/integration-kit/README\.md)$'
+DOCUMENT_TESTS=(-p pp-cube-conformance --test manifest --test kit)
+
 PASSED=()
 SKIPPED=()
 START=$SECONDS
@@ -48,7 +60,10 @@ fail() { printf '\n\033[1mcheck %s: FAILED\033[0m at "%s" — %s\n' "$MODE" "$1"
 need() { command -v "$1" >/dev/null 2>&1 || fail "tools" "$1 is not installed (see docs/agents/verification.md)"; }
 
 summary() {
-  local line="check $MODE: PASSED — ${#PASSED[@]} steps, ${#SKIPPED[@]} skipped, $((SECONDS - START))s"
+  local line="check $MODE: PASSED — "
+  # Said in the evidence line, so that a short run is never read as a full one.
+  if [[ "${SCOPE:-full}" == docs ]]; then line+="documentation only: "; fi
+  line+="${#PASSED[@]} steps, ${#SKIPPED[@]} skipped, $((SECONDS - START))s"
   if (( ${#SKIPPED[@]} )); then line+=" (skipped: $(IFS=';'; echo "${SKIPPED[*]}"))"; fi
   line+=" @ $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- 2>/dev/null || echo '+dirty')"
   printf '\n\033[1m%s\033[0m\n' "$line"
@@ -64,6 +79,71 @@ changed_files() {
     if [[ -n "$base" ]]; then git diff --name-only "$base"; fi
     git ls-files --others --exclude-standard
   } | sort -u
+}
+
+# `docs` when every changed file is documentation and there is one; else `full`.
+# No base to compare with, or nothing changed (a push to main), is `full`.
+change_scope() {
+  local files; files=$(changed_files | sed '/^$/d')
+  if [[ -z "$(merge_base)" || -z "$files" ]]; then echo full; return; fi
+  if grep -Evq "$DOCS_RE" <<<"$files"; then echo full; else echo docs; fi
+}
+
+# Whether this change needs cargo: any change of code, and a change of
+# documentation that touches a document a test reads.
+needs_cargo() {
+  [[ "$(change_scope)" == full ]] || changed_files | grep -Eq "$TESTED_DOCS_RE"
+}
+
+# The translation of every design document: there, of the same shape and
+# version, and saying what it translates. The same is held by a test in
+# crates/; this is the part of it that needs no compiler.
+check_design_documents() {
+  step "design documents and their translations"
+  local doc name cn version
+  for doc in docs/design/*.md; do
+    name=$(basename "$doc" .md); cn="docs/design/cn/${name}_cn.md"
+    [[ -f "$cn" ]] || fail "design-documents" "$doc has no translation at $cn"
+    [[ "$(grep -c '^#' "$doc")" == "$(grep -c '^#' "$cn")" ]] \
+      || fail "design-documents" "$cn has another number of headings than $doc"
+    grep -qF "(../$name.md)" "$cn" || fail "design-documents" "$cn does not say which document it translates"
+    version=$(grep -m1 -E '^\| Version \|' "$doc" | sed -E 's/^\| Version \| *([0-9.]+).*/\1/')
+    [[ -n "$version" ]] || fail "design-documents" "$doc does not state its version"
+    grep -m1 -E '^\| 版本 \|' "$cn" | grep -qE "^\| 版本 \| *${version//./\\.}[^0-9.]" \
+      || fail "design-documents" "$cn is not version $version, which $doc is"
+  done
+  ok design-documents
+}
+
+# The tests in crates/ that read documents, when this change touches a
+# document they read. They need the upstream checkout to compile.
+check_document_tests() {
+  step "tests that read documents"
+  if ! changed_files | grep -Eq "$TESTED_DOCS_RE"; then skip "tests that read documents: none of those documents changed"; return; fi
+  [[ -f "$UPSTREAM_WS/Cargo.toml" ]] || fail "document-tests" "$VENDOR is not checked out; run scripts/vendor-sync.sh"
+  cargo test "${DOCUMENT_TESTS[@]}" --locked || fail "document-tests" "a test that reads a document failed"
+  ok document-tests
+}
+
+# A prototype is static files nobody compiles; its script has at least to parse.
+check_prototype() {
+  step "prototype scripts parse"
+  local scripts; scripts=$(changed_files | grep -E '^docs/.*\.(js|mjs)$' || true)
+  if [[ -z "$scripts" ]]; then skip "prototype scripts: none changed"; return; fi
+  if ! command -v node >/dev/null 2>&1; then skip "prototype scripts: node not installed"; return; fi
+  local script
+  while read -r script; do
+    [[ -f "$script" ]] || continue
+    node --check "$script" || fail "prototype" "$script does not parse"
+  done <<<"$scripts"
+  ok prototype
+}
+
+check_spelling() {
+  step "typos"
+  need typos
+  typos || fail "typos" "fix the spelling, or add a justified entry to typos.toml in a harness change"
+  ok typos
 }
 
 check_vendor() {
@@ -209,13 +289,43 @@ check_harness_only() {
 }
 
 case "$MODE" in
+  fast|ci) SCOPE=$(change_scope) ;;
+esac
+
+case "$MODE" in
+  scope)
+    # For the workflow: what to install and check out before `ci`.
+    echo "scope=$(change_scope)"
+    if needs_cargo; then echo "cargo=yes"; else echo "cargo=no"; fi
+    exit 0
+    ;;
   fast)
+    if [[ "$SCOPE" == docs ]]; then
+      check_design_documents
+      check_document_tests
+      check_prototype
+      check_spelling
+      summary
+      exit 0
+    fi
     check_vendor
     check_format
     check_clippy
     check_tests changed
     ;;
   ci)
+    if [[ "$SCOPE" == docs ]]; then
+      check_design_documents
+      check_document_tests
+      check_prototype
+      check_spelling
+      check_secrets
+      check_openspec
+      check_traceability
+      check_harness_only
+      summary
+      exit 0
+    fi
     step "delivery controller tests"
     python3 -B -m unittest discover -s scripts/tests || fail "delivery-tests" "fix controller regressions"
     ok delivery-tests

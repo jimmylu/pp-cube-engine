@@ -1,7 +1,8 @@
 # Real engine execution. Delivery no longer starts containers locally by default,
 # so these jobs are where compiled SQL meets Presto, Doris and Druid before merge.
 # The path filter and job names are mirrored in scripts/dev (ENGINE_TRIGGER_PATHS,
-# ENGINE_CHECKS); scripts/tests/test_delivery.py keeps them in step.
+# ENGINE_CHECKS); scripts/tests/test_delivery.py keeps them in step. The last
+# pattern takes Markdown out again: a README under crates/ starts no engine.
 name: engines
 
 on:
@@ -16,6 +17,7 @@ on:
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - '.github/workflows/engines.yml'
+      - '!**/*.md'
   workflow_dispatch:
 
 permissions:

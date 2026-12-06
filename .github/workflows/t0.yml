@@ -1,5 +1,10 @@
 # The merge-blocking check: scripts/check.sh ci, nothing else. What "passing"
 # means is defined in that script, not here.
+#
+# The script also says what a change needs. A change of documentation only
+# (design documents, a prototype, specs, READMEs) runs the steps that read
+# documents and none that compile, so the steps below that prepare a compiler
+# are left out for it, unless it touches a document a test reads.
 name: t0
 
 on:
@@ -27,17 +32,33 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Decide what this change needs
+        id: needs
+        env:
+          BASE_REF: origin/main
+        run: scripts/check.sh scope | tee -a "$GITHUB_OUTPUT"
+
       - name: Check out the pinned upstream
+        if: steps.needs.outputs.cargo == 'yes'
         run: scripts/vendor-sync.sh
 
       - name: Install the pinned toolchain
+        if: steps.needs.outputs.cargo == 'yes'
         run: rustup show active-toolchain || rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.needs.outputs.cargo == 'yes'
 
       - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        if: steps.needs.outputs.scope == 'full'
         with:
           tool: cargo-deny@0.20.2,typos-cli@1.52.2,taplo-cli@0.10.0
+
+      # A change of documentation is spell-checked and nothing more of these.
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        if: steps.needs.outputs.scope == 'docs'
+        with:
+          tool: typos-cli@1.52.2
 
       - name: Install OpenSpec
         run: npm install --global --ignore-scripts @fission-ai/openspec@2.1.0
