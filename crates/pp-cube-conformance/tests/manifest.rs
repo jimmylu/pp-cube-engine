@@ -457,7 +457,12 @@ fn the_design_names_every_crate_and_each_document_has_its_translation() {
     );
 
     let headings = |text: &str| text.lines().filter(|line| line.starts_with('#')).count();
-    for name in ["engine-design", "engine-kernel", "semantic-layer"] {
+    for name in [
+        "engine-design",
+        "engine-kernel",
+        "semantic-layer",
+        "product",
+    ] {
         let original = read(&format!("docs/design/{name}.md"));
         let translation = read(&format!("docs/design/cn/{name}_cn.md"));
         assert_eq!(headings(&translation), headings(&original), "{name}");

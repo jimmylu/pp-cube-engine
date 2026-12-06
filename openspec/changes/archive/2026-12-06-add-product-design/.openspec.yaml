@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-06
+# A design and a prototype: it records the owner's decisions and designs the
+# product's front end. It adds no behaviour, so there is no requirement to state or test.
+skip_specs: true

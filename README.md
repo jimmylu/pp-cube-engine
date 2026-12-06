@@ -2,7 +2,7 @@
 
 A metric semantic layer in the making, built around a Rust compile kernel. Today it is the kernel and its service: a data model and a query written in the [Cube](https://cube.dev) model and query formats, plus a compile context, go in; SQL and parameters for Presto, Apache Doris or Apache Druid come out.
 
-The kernel compiles; it does not execute. The scope of the project was widened on 2026-12-01 to the whole semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics, with people and agents authoring through one path. That is designed in [docs/design/semantic-layer.md](docs/design/semantic-layer.md) and not built yet; until it is, running the SQL, access decisions and result handling belong to the caller.
+The kernel compiles; it does not execute. The scope of the project was widened on 2026-12-01 to the whole semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics, with people and agents authoring through one path. That is designed in [docs/design/semantic-layer.md](docs/design/semantic-layer.md) and not built yet; until it is, running the SQL, access decisions and result handling belong to the caller. The product on top of it, for those who ask metrics, those who define them and those who grant access, is designed in [docs/design/product.md](docs/design/product.md), with a clickable prototype in [docs/design/prototype](docs/design/prototype/README.md); none of its front end is built.
 
 ## Status
 
