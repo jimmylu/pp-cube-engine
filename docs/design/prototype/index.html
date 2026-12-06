@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>指标语义层 · 产品原型</title>
+<link rel="stylesheet" href="prototype.css">
+</head>
+<body>
+<!--
+  A clickable prototype of docs/design/product.md. Open this file in a browser.
+  There is no server: the data is made up and lives in prototype.js, numbers are
+  computed in the page, and everything changed is forgotten on reload.
+  Add ?user=<id> to the address to start as another person: lin, zhoulan,
+  shentuo, guheng, bailu, weichuan.
+-->
+<div class="frame">
+  <aside class="rail">
+    <div class="brand">指标语义层<small>产品原型 · 0.1</small></div>
+    <nav id="nav"></nav>
+    <div class="foot">原型：数据为虚构，刷新即复原。<br>顶部可切换登录的人，看角色、授权和行范围如何改变所见。</div>
+  </aside>
+  <div>
+    <div class="strip" id="strip"></div>
+    <div id="banner"></div>
+    <main id="main"></main>
+  </div>
+</div>
+<div id="drawer"></div>
+<div id="toast"></div>
+<script src="prototype.js"></script>
+</body>
+</html>
