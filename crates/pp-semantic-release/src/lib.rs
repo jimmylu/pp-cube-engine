@@ -19,8 +19,8 @@ mod build;
 mod repository;
 
 pub use build::{
-    assets_digest, build, build_checked, catalogue, AssetFile, Checks, Counts, Release,
-    ReleaseError,
+    assets_digest, build, build_checked, catalogue, line_name, version_name, AssetFile, Checks,
+    Counts, Release, ReleaseError,
 };
 pub use repository::{publish, read_assets, Directory, Repository};
 

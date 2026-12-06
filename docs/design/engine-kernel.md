@@ -2,11 +2,13 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.11, public edition |
+| Version | 0.12, public edition |
 | Date | 2026-12-04 |
 | Status | Describes the kernel as built. Where it speaks of the rest of the semantic layer, it says what is designed and what exists |
 
 Continuation of [Engine design](engine-design.md), whose chapters 0 to 4 come first; section numbers below 5 are in that document. The layer around the kernel is described in [Semantic layer design](semantic-layer.md).
+
+**What changed in 0.12**: a fourteenth crate, `pp-semantic-service`, the metric service: a second process, which embeds the kernel as a library. The compile service is unchanged and still holds no credential of an engine (5.1, 5.3).
 
 **What changed in 0.11**: a thirteenth crate, `pp-semantic-compute`, which computes a query by business metric on a release: it plans, compiles with the kernel and executes (5.1, 5.3).
 
@@ -49,6 +51,7 @@ flowchart TB
     SK["pp-semantic-check<br/>data checks of assets on an engine"]
     SQ["pp-semantic-metric<br/>a query by business metric, planned"]
     SC["pp-semantic-compute<br/>such a query computed on a release"]
+    SS["pp-semantic-service<br/>the metric service, a process of its own"]
   end
 
   V["pp-cube-conformance<br/>execution cases and manifests"]
@@ -76,6 +79,7 @@ flowchart TB
   SC --> SQ
   SC --> SX
   SC --> C
+  SS --> SC
   SK --> SP
   SK --> C
   SX -->|"a compiled statement · rows back"| OLAP
@@ -90,7 +94,7 @@ A request names a model version; the model itself reaches the service from a sto
 ### 5.2 Three principles
 
 - **Upstream code is not changed.** `cubesqlplanner` comes in as a git submodule pinned to a commit; this project's code lives in the adapter layer and above. A needed change is first attempted in the adapter; when upstream really must change, the change is submitted upstream, and no local patch is kept.
-- **The kernel is a pure function.** No IO, no credentials, no session state. The same model, query and context give the same result. This is said of `pp-cube-compile` and what it depends on. The service that hosts it reads model versions, holds tokens and a certificate and keeps the loaded versions; it is the host, not part of the function. Execution is designed to be the semantic layer's and is not built; until it is, a caller executes the SQL.
+- **The kernel is a pure function.** No IO, no credentials, no session state. The same model, query and context give the same result. This is said of `pp-cube-compile` and what it depends on. The service that hosts it reads model versions, holds tokens and a certificate and keeps the loaded versions; it is the host, not part of the function. Execution is the semantic layer's: its metric service executes what the kernel compiled for a query by business metric. A caller of the compile service still executes the SQL itself.
 - **Dependencies point one way.** The rest of the semantic layer depends on the kernel; the kernel depends on none of it. Moving the upstream pin or changing a dialect must not require a change to authoring, release or execution.
 
 ### 5.3 Workspace
@@ -111,7 +115,8 @@ pp-cube-engine/
 │   ├── pp-semantic-execute      one compiled statement on an engine, and its rows: Presto and Druid
 │   ├── pp-semantic-check        data checks of assets on an engine; the tool ppcube-check
 │   ├── pp-semantic-metric       a query by business metric: checked, with its implementation chosen and its Cube query written
-│   └── pp-semantic-compute      such a query computed on a release, answered with its basis; the tool ppcube-metric
+│   ├── pp-semantic-compute      such a query computed on a release, answered with its basis; the tool ppcube-metric
+│   └── pp-semantic-service      the metric service over gRPC, a process of its own; ppcube-metric-service
 ├── templates/                   dialect templates (data files): presto · doris · druid
 ├── clients/                     Java and Python clients, stubs generated from the service contract
 ├── examples/                    an insurance portal with a Java and a Python back end, and a model store
@@ -139,6 +144,7 @@ Dependencies between the crates, all one way:
 | `pp-semantic-check` | `pp-semantic-execute`, `pp-semantic-projection`, `pp-semantic-model`, `pp-semantic-release` for reading asset files, and `pp-cube-compile` and `pp-cube-model` to compile its questions |
 | `pp-semantic-metric` | `pp-semantic-projection`, for the binding file it reads, and `pp-semantic-model`, for the profile's values. Not the kernel: it writes a Cube query and compiles nothing |
 | `pp-semantic-compute` | `pp-semantic-metric` for the plan, `pp-cube-compile` and `pp-cube-model` to compile it on the release's model, `pp-semantic-execute` to run it, `pp-semantic-release` to read a release, and `pp-semantic-projection` for the binding file |
+| `pp-semantic-service` | `pp-semantic-compute`, whose results it returns as messages, `pp-semantic-metric` for the query and the plan, `pp-semantic-execute` for the connection file, and `pp-semantic-release` for the repository. Not `pp-cube-service`: the two services share no code |
 | `pp-cube-conformance` | `pp-cube-compile`, `pp-cube-model`, and `pp-semantic-model` and `pp-semantic-projection` for the cases on a projected model |
 
 `pp-semantic-model` and `pp-semantic-projection` are libraries that read no file. `pp-semantic-release` reads the asset files of a business line and writes a model version where the service's store finds it; it and the service share that directory and no code. `pp-semantic-execute` takes a compile result and a connection and returns rows, on Presto and Druid; `pp-semantic-check` calls it, for the data checks of assets; the kernel still speaks to no engine. The rest of the semantic layer (authoring, release, planning, permission enforcement, execution, execution basis) is designed in [Semantic layer design](semantic-layer.md) and will join the same workspace.

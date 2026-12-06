@@ -6,7 +6,7 @@ use std::sync::Arc;
 use pp_cube_compile::model_digest;
 use pp_cube_model::{assemble, Model, ModelFile};
 use pp_semantic_projection::Bindings;
-use pp_semantic_release::{Repository, MODELS, RELEASES};
+use pp_semantic_release::{line_name, version_name, Repository, MODELS, RELEASES};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -44,6 +44,14 @@ impl Snapshot {
         line: &str,
         version: &str,
     ) -> Result<Snapshot, ComputeError> {
+        // The two names become parts of keys. Only names a release can have
+        // are read: none of them leaves the business line's own place.
+        if !line_name(line) {
+            return Err(fault("The business line is not a name a release can have"));
+        }
+        if !version_name(version) {
+            return Err(fault("The version is not a name a release can have"));
+        }
         let name = format!("{line}/{version}");
         // The storage's own words are not repeated.
         let read = |key: String, what: &str| {

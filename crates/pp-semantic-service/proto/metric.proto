@@ -1,0 +1,150 @@
+syntax = "proto3";
+package ppcube.metric.v1;
+
+// Where generated Java lands; no effect on the wire or on other languages.
+option java_package = "dev.ppcube.metric.v1";
+option java_multiple_files = true;
+option java_outer_classname = "MetricProto";
+
+// Answers queries by business metric. A query names a business metric and
+// dimensions by their ids; which view, measure and implementation answers is
+// the service's to say. Read-only: nothing here writes, releases or approves.
+service MetricService {
+  // Plans, compiles and executes a query, and answers with rows and their basis.
+  rpc Compute(QueryRequest) returns (ComputeResponse);
+  // Says how a query would be answered, or why it cannot be, without executing.
+  rpc Check(QueryRequest) returns (CheckResponse);
+  // The business metrics of a release.
+  rpc ListMetrics(ListMetricsRequest) returns (ListMetricsResponse);
+  // One business metric with its implementations side by side.
+  rpc GetMetric(GetMetricRequest) returns (GetMetricResponse);
+}
+
+// One release of a business line. The caller names both; nothing here says
+// which version is in effect.
+message Release {
+  string business_line = 1;          // one to three levels, such as property/claims
+  string version = 2;
+}
+
+message QueryRequest {
+  Release release = 1;
+  // The query by business metric, as JSON: metric, dimensions, time, filters,
+  // needs, implementation, limit, timezone.
+  string query_json = 2;
+  string request_id = 3;             // correlation only
+}
+
+message ComputeResponse {
+  oneof result {
+    Answer answer = 1;
+    Refusal refusal = 2;             // the query cannot be answered; correct it
+    Failure failure = 3;             // the query is fine; a step failed
+  }
+}
+
+message Answer {
+  repeated Column columns = 1;
+  repeated Row rows = 2;
+  // What the answer rests on, as JSON: the release with its digests, the
+  // metric, the implementation and why it was chosen, the query, the Cube
+  // query, and the statement by fingerprint and digest.
+  string basis_json = 3;
+}
+
+message Column {
+  string id = 1;                     // the id of the dimension or of the business metric
+  ColumnKind kind = 2;
+}
+enum ColumnKind {
+  COLUMN_KIND_UNSPECIFIED = 0;
+  COLUMN_KIND_DIMENSION = 1;
+  COLUMN_KIND_TIME = 2;              // the start of a span, as 2026-01-01T00:00:00
+  COLUMN_KIND_METRIC = 3;
+}
+
+message Row { repeated Cell cells = 1; }
+message Cell {
+  oneof value {
+    string text = 1;
+    double number = 2;
+    bool boolean = 3;
+    Null null = 4;
+  }
+}
+message Null {}
+
+// Why a query is not answered. The code is from a closed set a program can act on.
+message Refusal {
+  RefusalCode code = 1;
+  string message = 2;
+  optional string at = 3;            // the place in the query, such as filters[0].dimension
+  // For no fitting implementation: every implementation with its reasons, as JSON.
+  optional string considered_json = 4;
+}
+enum RefusalCode {
+  REFUSAL_CODE_UNSPECIFIED = 0;
+  REFUSAL_CODE_INVALID_QUERY = 1;
+  REFUSAL_CODE_UNKNOWN_METRIC = 2;
+  REFUSAL_CODE_UNKNOWN_DIMENSION = 3;
+  REFUSAL_CODE_TIME_DIMENSION = 4;
+  REFUSAL_CODE_UNKNOWN_IMPLEMENTATION = 5;
+  REFUSAL_CODE_NO_IMPLEMENTATION = 6;
+}
+
+// Which step failed. The message names the step and never carries SQL, a
+// parameter's value, a credential or what an engine wrote.
+message Failure {
+  FailureKind kind = 1;
+  string message = 2;
+}
+enum FailureKind {
+  FAILURE_KIND_UNSPECIFIED = 0;
+  FAILURE_KIND_RELEASE = 1;          // the release is not there, not complete, or not what its record names
+  FAILURE_KIND_NO_CONNECTION = 2;    // the service has no connection for the implementation's data source
+  FAILURE_KIND_COMPILE = 3;
+  FAILURE_KIND_EXECUTE = 4;          // the engine gave no rows
+  FAILURE_KIND_ANSWER = 5;           // the engine's rows are not the statement's answer
+}
+
+message CheckResponse {
+  oneof result {
+    // How the query would be answered, as JSON: the implementation, every
+    // implementation considered, the Cube query and the columns.
+    string plan_json = 1;
+    Refusal refusal = 2;
+    Failure failure = 3;             // only FAILURE_KIND_RELEASE
+  }
+}
+
+message ListMetricsRequest { Release release = 1; }
+message ListMetricsResponse {
+  oneof result {
+    Metrics metrics = 1;
+    Failure failure = 2;
+  }
+}
+message Metrics { repeated MetricSummary metrics = 1; }  // ordered by id
+message MetricSummary {
+  string id = 1;
+  uint32 version = 2;
+  string name = 3;
+  optional string unit = 4;
+  repeated string implementations = 5;  // technical metrics, the first to be tried first
+}
+
+message GetMetricRequest {
+  Release release = 1;
+  string metric = 2;
+}
+message GetMetricResponse {
+  oneof result {
+    // The business metric as the release's binding file has it, as JSON: its
+    // name, unit and precision, and each implementation with its profile,
+    // coverage, dimensions, what it computes and in what it differs from the
+    // primary one.
+    string metric_json = 1;
+    Refusal refusal = 2;             // REFUSAL_CODE_UNKNOWN_METRIC
+    Failure failure = 3;
+  }
+}

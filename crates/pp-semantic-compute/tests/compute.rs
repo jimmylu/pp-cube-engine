@@ -113,6 +113,30 @@ fn a_release_is_opened_whole_and_held_to_its_record() {
         Err(ComputeError::Release(message)) => message,
         other => panic!("{other:?}"),
     };
+    // A name that is not one a release can have is not looked for: it
+    // would be a path out of the business line, or out of the repository.
+    scratch.write("elsewhere/models/v1/manifest.json", "{}");
+    for (line, version) in [
+        ("..", VERSION),
+        ("claims/../elsewhere", VERSION),
+        ("/etc", VERSION),
+        ("Claims", VERSION),
+        ("", VERSION),
+        ("claims/a/b/c", VERSION),
+        (LINE, ".."),
+        (LINE, "v1/../../../elsewhere/models/v1"),
+        (LINE, "../v1"),
+        (LINE, ""),
+        (LINE, ".hidden"),
+    ] {
+        match Snapshot::open(&scratch.repository(), line, version) {
+            Err(ComputeError::Release(message)) => assert!(
+                message.ends_with("is not a name a release can have"),
+                "{line:?} {version:?}: {message}"
+            ),
+            other => panic!("{line:?} {version:?}: {other:?}"),
+        }
+    }
     // A version that is not there, and one that is not complete: the
     // manifest is what a release writes last.
     assert!(refused(&scratch, "v2").contains("`claims/v2` has no model manifest"));

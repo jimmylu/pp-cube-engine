@@ -50,7 +50,7 @@ The SQL text is not in the basis: the Cube query and the release give it again, 
 
 ## A release is held to its record
 
-`Snapshot::open` reads `releases/<version>/` and `models/<version>/` and refuses a release that is not complete (no manifest), whose binding file is not the one the record names by digest, or whose model, assembled, has another digest than the record's. What was changed after a release is not computed on.
+`Snapshot::open` takes a business line and a version only as names a release can have, so that neither is a path to somewhere else. It reads `releases/<version>/` and `models/<version>/` and refuses a release that is not complete (no manifest), whose binding file is not the one the record names by digest, or whose model, assembled, has another digest than the record's. What was changed after a release is not computed on.
 
 ## What fails, and how it says so
 
@@ -76,7 +76,7 @@ let answer = compute(&snapshot, &query, &connections)?;
 
 ## What it is not yet
 
-No service offers it. No execution is recorded: the basis is returned with the answer and kept nowhere. There is no caller's identity, so no row-level scope, quota or masking. Which release is in effect is the caller's to say. Doris is not executed on.
+[pp-semantic-service](../pp-semantic-service/README.md) offers it over gRPC. No execution is recorded: the basis is returned with the answer and kept nowhere. There is no caller's identity, so no row-level scope, quota or masking. Which release is in effect is the caller's to say. Doris is not executed on.
 
 ## Tests
 
