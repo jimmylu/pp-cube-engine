@@ -1,0 +1,24 @@
+[package]
+name = "pp-semantic-metric"
+description = "A query by business metric: checked against a release, with the implementation that serves it chosen and the Cube query written."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+pp-semantic-model = { path = "../pp-semantic-model" }
+pp-semantic-projection = { path = "../pp-semantic-projection" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+pp-cube-compile = { path = "../pp-cube-compile" }
+pp-cube-model = { path = "../pp-cube-model" }
+pp-semantic-release = { path = "../pp-semantic-release" }
+# Same pin as pp-cube-compile; see the note there.
+insta = { version = "~1.43", default-features = false }
+
+[lints]
+workspace = true

@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.14, public edition |
+| Version | 0.15, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -288,7 +288,7 @@ Two consequences of using views as Cube means them:
 
 - **The authority is one field:** `implements` in the technical metric. The direction is technical to business, many to one. A business metric does not list its implementations.
 - **The index database** answers the reverse question: the implementations of a business metric, their coverage and state. It can be rebuilt.
-- **The snapshot** carries a binding file, `bindings.json`, generated beside the Cube model. The kernel does not read it; the metric service does. For each business metric it lists its technical metrics, and for each of them, as built: the view; the measure member; the member that stands for each dimension; the time member and whether a query needs a period; the data source; the profile, the coverage and the priority. The business metric's name, unit and precision are carried for display. It also carries, for each implementation, its effective definition as text, the differences from the primary implementation as computed, and the deviation as its author states it (4.5). Designed and not in the file yet: several views with the inputs and the expression, for a metric the service evaluates. The file exists as a value the projection returns; nothing writes `bindings.json` to a store yet. Implementations are listed larger priority first. A Cube view cannot rename a member to a dimension's identifier, which is why the correspondence is written here.
+- **The snapshot** carries a binding file, `bindings.json`, generated beside the Cube model. The kernel does not read it; the metric service does. For each business metric it lists its technical metrics, and for each of them, as built: the view; the measure member; the member that stands for each dimension; the time member and whether a query needs a period; the data source; the profile, the coverage and the priority. The business metric's name, unit and precision are carried for display. It also carries, for each implementation, its effective definition as text, the differences from the primary implementation as computed, and the deviation as its author states it (4.5). Designed and not in the file yet: several views with the inputs and the expression, for a metric the service evaluates. A release writes the file beside its record (8.2), and it can be read back. It also lists, by id, every dimension an implementation can be asked by, with its name and whether it is a time dimension. Implementations are listed larger priority first. A Cube view cannot rename a member to a dimension's identifier, which is why the correspondence is written here.
 - **Trace:** every generated measure carries `meta` with the technical metric, the business metric and its version, so compiled SQL leads back to a definition.
 - **Versions:** a technical metric pins the version of the business metric it implements. A new version of the business metric marks its technical metrics for review; admission refuses one that implements a version not released.
 
@@ -459,7 +459,30 @@ To callers, each asset has one definition in effect. A snapshot number is intern
 | 6 | Push down | Engine adapter: binds parameters, applies session properties, quotas, cancellation |
 | 7 | Result and basis | Evaluates the expression of a metric on several views; output limits; status; a number is returned only after its basis is recorded: the implementation chosen, why, and the snapshot |
 
-Step 5 exists, with its service, and is what runs today; of the other steps only pieces exist as libraries (chapter 9). There is no step that understands a phrase, and no generative model in the chain.
+Step 5 exists, with its service, and is what runs today. Steps 3 and 4 exist as a library, for a metric on one view; of the other steps only pieces exist as libraries (chapter 9). There is no step that understands a phrase, and no generative model in the chain.
+
+**Steps 3 and 4 as built**, as the library `pp-semantic-metric`. A query is written by business metric:
+
+```json
+{
+  "metric": "paid_total",
+  "dimensions": ["line_of_business"],
+  "time": { "from": "2026-01-01", "to": "2026-03-31", "granularity": "month" },
+  "filters": [{ "dimension": "payment_type", "operator": "equals", "values": ["INDEMNITY"] }],
+  "needs": { "freshness": "intraday", "exactness": "exact" }
+}
+```
+
+- It names a business metric and dimensions by their ids, never a view, a measure or a field. `implementation` names one technical metric and no other, to reconcile or to investigate.
+- The plan is a function of the query and the binding file of a release. It reaches no engine and no store.
+- An implementation answers when all of this holds: it is not deprecated; its view has a field for every dimension the query groups or filters by; the period of the query lies within the days it covers; for each dimension of its scope, an `equals` filter of the query holds the query to values it covers; and it is as exact and as fresh as the query needs.
+- A query without a period is answered only by an implementation that covers all time and is not shifted or accumulated. An implementation that covers part of time would otherwise give the value of its days as the value of all time.
+- Implementations are tried in the order of the binding file, larger priority first, and the first that answers is taken. The plan lists every implementation with its outcome and every reason it does not fit; this is the "why" of the execution basis.
+- The plan holds the Cube query on the view of that implementation, and for each member it asks for, the dimension or the metric it is to the caller.
+- Time is asked by `time`, by the time the metric is counted by. A time dimension as a grouping or in a filter is refused.
+- What cannot be answered is refused with a code, the place in the query and the reasons, as a value a program reads.
+
+Not built of these two steps: additivity and cardinality checks, a metric on several views, the asker's permissions as a condition of the choice, and filters other than `equals` and `notEquals`.
 
 ### 7.2 Services
 
@@ -560,7 +583,7 @@ A failure of authoring or release does not affect queries on what is already rel
 
 **P5 is last on purpose.** The layer is developed as a new system: its contract, validation and services are designed for what they should be, not for what existing data happens to look like. Existing definitions are converted at the end by a program that keeps them in step, and what it produces goes through the same change units and the same validation as anything else. Nothing in P1 to P4 depends on it.
 
-No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is. The data checks of tier 3 exist as `pp-semantic-check` for Presto and Druid: dry runs, unique grains, join keys, baselines and the primary implementation (5.4). A release keeps their report and, when it is told to, requires that every check ran and passed (8.2).
+No schedule is given. Each phase is delivered as several changes, each one independently usable capability. Of P1, four pieces exist. A release, in `crates/pp-semantic-release`: the asset files of a business line, checked and projected, written as a model version the compile service loads, with its definitions and binding file (8.2). Projection to the Cube model and the binding file, in `crates/pp-semantic-projection`, for a technical metric on one view; a projected model is executed on the three engines by the execution cases. And two in `crates/pp-semantic-model`: the meta-model, with the check of one document (tier 1) and the JSON Schema; and the catalogue, with the check of assets taken together (tier 2). The catalogue computes the effective definition of a technical metric and holds the rules of 4.5 on several implementations, but for reconciliation, which needs an engine. Towards tier 3 and the metric service, one piece exists: `pp-semantic-execute` runs one compiled statement on Presto or Druid with a read-only account's connection and returns its rows; Doris is not executed on yet, and nothing uses the library yet. A baseline is an asset file and is checked in tiers 1 and 2; reconciling with it is. The data checks of tier 3 exist as `pp-semantic-check` for Presto and Druid: dry runs, unique grains, join keys, baselines and the primary implementation (5.4). A release keeps their report and, when it is told to, requires that every check ran and passed (8.2). Of P2, the first piece exists: `pp-semantic-metric` checks a query by business metric against the binding file of a release, chooses the implementation that answers and writes the Cube query (7.1); nothing executes a plan yet.
 
 ## 10 Decisions
 

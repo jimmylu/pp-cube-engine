@@ -47,6 +47,12 @@ Projection SHALL give, for each business metric, its technical metrics with larg
 - **WHEN** the binding file of the examples is read and each implementation is asked by each dimension it lists, and alone
 - **THEN** every such query compiles, a query without a period is refused exactly for the metrics the file says need one, every implementation carries its definition, the alternative of the example carries its one difference and its deviation, and the file equals its golden file
 
+### Requirement: The binding file's dimensions, and reading it back
+The binding file SHALL list every dimension an implementation names, with its name and type, and SHALL be read back to the value that was written. A file of another schema number SHALL be refused.
+#### Scenario: P2-PLAN-005 The binding file of a release, read back
+- **WHEN** the binding file a release wrote is read, written again, and read with another schema number and as text that is not the file
+- **THEN** what is written again is the file byte for byte, every dimension an implementation names is listed with its name and type, and the other two are refused
+
 ### Requirement: Refusal instead of a guess
 Projection SHALL refuse, naming the asset, the place and a rule: a filter with an operator or a value it does not project; a filter on an input calculated from other measures; a filter or a shift across datasets that do not reach each other; a mandatory filter on a field that is an expression; and a generated name a dataset already has. What is built on a refused metric SHALL NOT be reported again.
 #### Scenario: P1-PROJ-009 What is refused

@@ -30,8 +30,11 @@ library runs one compiled statement on Presto or Druid
 ([crates/pp-semantic-execute](crates/pp-semantic-execute/README.md)), and data
 checks use it to show on an engine what assets claim: unique grains, join
 keys, and that a metric returns what its baseline holds
-([crates/pp-semantic-check](crates/pp-semantic-check/README.md)). Nothing yet
-approves a release or serves a metric.
+([crates/pp-semantic-check](crates/pp-semantic-check/README.md)). A query by
+business metric is checked against a release and planned: the implementation
+that answers is chosen and the Cube query written
+([crates/pp-semantic-metric](crates/pp-semantic-metric/README.md)). Nothing yet
+approves a release, and nothing executes such a plan.
 Implemented behaviour is recorded in [openspec/specs](openspec/specs).
 
 Start with [the guide](docs/guide.md); latency figures are in [performance](docs/performance.md), and running it as replicas in [deploying and upgrading](docs/deployment.md). Callers start from [the Java client](clients/java) or [the Python client](clients/python), and [a runnable example](examples/insurance-analytics) with a back end in each. To test a deployment by hand against real engines, follow [the integration test guide](docs/integration-testing.zh-CN.md) (in Chinese) with [its kit](tools/integration-kit).

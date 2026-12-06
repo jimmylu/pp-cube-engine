@@ -11,6 +11,6 @@ mod condition;
 mod project;
 mod text;
 
-pub use bindings::{Bindings, Implementation, MetricBinding};
+pub use bindings::{Bindings, DimensionBinding, Implementation, MetricBinding};
 pub use project::{project, Projection};
 pub use text::to_yaml;
