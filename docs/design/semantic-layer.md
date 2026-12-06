@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.19, public edition |
+| Version | 0.20, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -35,7 +35,7 @@ This document widens the scope of the project. Until now it was a compile kernel
 | --- | --- |
 | Terms, analysis scenarios, asset search, context packs, the tools question-answering agents call | The context service |
 | Understanding natural language, conversation, orchestration, writing answers | Agents |
-| Authenticating a person and deciding what they may do | An identity and permission service; this layer enforces its conclusions |
+| Authenticating a person | An identity provider; this layer trusts its assertion of who a person is and which groups they are in |
 | Master data; production data-quality checks | External systems; this layer reads their results |
 | Storing and computing data | The engines: Presto, Apache Doris, Apache Druid |
 | Calling a generative model to draft an asset | An authoring agent; this layer gives it tools and embeds no model |
@@ -530,7 +530,7 @@ Not built: available dimensions and dimension values; the execution basis by a n
 
 ### 7.3 Permissions
 
-The decision is external; enforcement is at every step.
+Who a person is comes from an identity provider outside the layer. What they may see is granted inside it, by business metric and by a scope of dimension values ([Product design](product.md), chapter 7), and enforced at every step. Grants are designed and not built.
 
 | Step | Enforcement |
 | --- | --- |
@@ -647,6 +647,7 @@ Decided by the owner on 2026-12-05 and 2026-12-06:
 | 14 | The metric service is a process of its own that embeds the kernel as a library. The compile service stays as it is: it compiles and holds no credential of an engine |
 | 15 | A request to the metric service names the business line and the version. A pointer to the version in effect, switching and rollback are a later change |
 | 16 | Execution on Doris waits. Doris 2.1.8 answers a prepare with a packet two bytes short of MySQL's protocol, which the maintained clients in Rust do not read, and it has no prepared statements in SQL |
+| 17 | Replaces part of 1.2 as first written. A person is authenticated outside the layer; what a person may do is decided inside it: roles, the metrics a person may ask and their row-level scope are granted in the product, by domain owners, with a record. The product is designed in [Product design](product.md) |
 
 ## 11 Open
 
