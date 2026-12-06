@@ -2,6 +2,23 @@
 
 `scripts/check.sh` is the only definition of passing. Read the script for the exact steps of each mode.
 
+## What a change needs
+
+`fast` and `ci` first decide the scope of the change from the files it touches against `BASE_REF`, uncommitted and untracked ones included. `scripts/check.sh scope` prints the decision.
+
+| Scope | When | `ci` runs |
+| --- | --- | --- |
+| Documentation only | Every changed file is under `docs/` or `openspec/`, or is Markdown anywhere. A prototype under `docs/` is documentation | Design documents against their translations; the tests in `crates/` that read documents, only if one of those documents changed; that a prototype's scripts parse; spelling; secrets; `openspec validate`; traceability; the harness-only rule |
+| Full | Anything else: one other file is enough. Also when nothing changed, as on a push to main | Everything |
+
+- The evidence line of a short run says `documentation only`, and names what it left out as skipped. It is not a full pass and is not reported as one.
+- The documents that tests read are the design documents and their translations, the integration-testing guide and the integration kit's README (`TESTED_DOCS_RE` in the script). A change to one of them compiles and runs `cargo test -p pp-cube-conformance --test manifest --test kit`, and nothing else of the workspace. A test that starts to read another document adds it to that list in a harness change.
+- What a short run does not prove: that code still builds, since it cannot have changed. If a document is wrong about the code (a crate missing from the kernel design's tree), the tests that read documents say so.
+- In `t0`, the steps that fetch the upstream, install the toolchain and restore the build cache run only when the change needs a compiler.
+- The `engines`, `clients` and `build` workflows start on paths; Markdown is taken out of their filters again, so a README under `crates/` starts none of them.
+
+## Tiers
+
 | Tier | Command | Where it runs | Blocks |
 | --- | --- | --- | --- |
 | T0 | `scripts/check.sh ci` | Every pull request | Merge |

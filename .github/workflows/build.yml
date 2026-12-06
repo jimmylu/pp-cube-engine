@@ -16,6 +16,7 @@ on:
       - 'scripts/image-check.sh'
       - 'scripts/vendor-sync.sh'
       - '.github/workflows/build.yml'
+      - '!**/*.md'
   push:
     branches: [main]
   workflow_dispatch:

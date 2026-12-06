@@ -11,6 +11,8 @@ scripts/check.sh fast   # before every commit
 scripts/check.sh ci     # before requesting final review; CI runs exactly this as `t0`
 ```
 
+Both look at what the change touches. A change of documentation only (design documents and their prototype, `openspec/`, any Markdown) runs the steps that read documents and none that compile; its evidence line says `documentation only`. One other file makes it a change of code, checked in full. Do not split a change to get the short check, and do not put code into a documentation change.
+
 Use `scripts/dev checkpoint --message "..."` to check, commit, push and maintain a Draft PR.
 Use `scripts/dev deliver` to run local CI, wait for the remote checks (`t0` and, when the change can affect engines, the engine containers) and request owner review. It runs no model and starts no container.
 Use `scripts/dev review` for a cross-model review only when the owner asks for one; it never runs automatically.
