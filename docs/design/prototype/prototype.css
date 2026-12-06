@@ -206,3 +206,82 @@ dd { margin: 0; }
 .kpi b { display: block; font: 700 26px var(--serif); }
 .kpi span { font-size: 12px; color: var(--faint); letter-spacing: 0.08em; }
 .toast { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--sheet); padding: 9px 20px; z-index: 40; font-size: 13px; animation: rise .25s both; }
+
+/* 0.2: modeling, and a person and an agent on one draft. */
+.strip .grow { padding: 10px 18px; justify-content: center; }
+.search { width: 100%; max-width: 420px; border: 1px solid var(--rule); background: var(--paper); padding: 6px 12px; outline: none; }
+.search:focus { border-color: var(--ink); background: #fff; }
+.as-banner.agent-banner { background: #3b4a5a; }
+.btn.small { padding: 2px 9px; font-size: 12px; letter-spacing: 0.04em; }
+.cols.three { grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.cols.editor { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.sheet.link { display: block; transition: background .15s, border-color .15s; }
+.sheet.link:hover { border-color: var(--ink); background: #fffdf7; }
+.card.locked { cursor: default; background: transparent; }
+.card.locked .name { color: var(--soft); }
+.card.locked:hover { background: transparent; }
+details { margin-top: 14px; }
+details > summary { cursor: pointer; padding: 6px 0; border-top: 1px solid var(--rule); }
+details[open] > summary { margin-bottom: 8px; }
+
+.chainrow { display: grid; grid-template-columns: repeat(7, 1fr); border: 1px solid var(--ink); background: var(--sheet); }
+.chain { padding: 14px 12px 12px; border-right: 1px solid var(--rule); position: relative; transition: background .15s; display: flex; flex-direction: column; gap: 3px; }
+.chain:last-child { border-right: 0; }
+.chain:hover { background: #fffdf7; }
+.chain:hover b { color: var(--seal); }
+.chain i { font: 700 12px var(--mono); font-style: normal; color: var(--seal); }
+.chain b { font: 700 18px var(--serif); transition: color .15s; }
+.chain span { font-size: 12px; color: var(--soft); min-height: 38px; }
+.chain small { font-size: 11px; color: var(--faint); }
+.chain:not(:last-child)::after { content: "→"; position: absolute; right: -8px; top: 12px; background: var(--sheet); color: var(--faint); font-size: 13px; z-index: 1; }
+
+/* Who wrote a field. */
+.prov { font-size: 11px; padding: 0 6px; border: 1px solid var(--rule); color: var(--faint); margin-left: 6px; letter-spacing: 0; white-space: nowrap; }
+.prov.agent { border-color: var(--warn); color: var(--warn); background: var(--warn-wash); }
+.prov.ok { border-color: var(--pass); color: var(--pass); }
+
+/* The agent beside the form. */
+.agent { border: 1px solid #3b4a5a; border-left-width: 4px; background: #f4f6f8; padding: 14px 16px; margin-bottom: 18px; }
+.agent-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.agent-head b { font: 700 16px var(--serif); color: #2b3a49; }
+.sugg { border-top: 1px solid #cfd6dd; padding: 10px 0; }
+.sugg.yes { opacity: 0.75; }
+.sugg.no { opacity: 0.45; }
+.sugg .why { font-size: 12.5px; color: var(--soft); margin: 4px 0 8px; }
+.sugg .defn { background: #fff; }
+ol.tools { margin: 8px 0 0; padding-left: 20px; font-size: 12.5px; color: var(--soft); }
+ol.runsteps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+ol.runsteps li { display: grid; grid-template-columns: 26px 250px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule); color: var(--faint); counter-increment: step; }
+ol.runsteps li::before { content: counter(step); font: 12px var(--mono); }
+ol.runsteps li.done { color: var(--ink); }
+ol.runsteps li.done::before { content: "✓"; color: var(--pass); }
+ol.runsteps li.now { color: var(--ink); background: var(--warn-wash); }
+ol.runsteps li span { color: var(--soft); }
+
+/* Join graph and lineage. */
+svg.graph { width: 100%; display: block; background: var(--sheet); border: 1px solid var(--rule); }
+svg.graph rect { fill: var(--paper); stroke: var(--rule); stroke-width: 1; transition: fill .15s; }
+svg.graph rect.on { fill: #fff; stroke: var(--ink); }
+svg.graph rect.sel { fill: var(--seal); stroke: var(--seal); }
+svg.graph rect.dim { opacity: 0.35; }
+svg.graph rect.draft { stroke-dasharray: 5 3; }
+svg.graph a:hover rect { fill: #fffdf7; stroke: var(--ink); }
+svg.graph text { font: 12px var(--mono); fill: var(--faint); pointer-events: none; }
+svg.graph text.on, svg.graph.lineage text { fill: var(--ink); }
+svg.graph.lineage a rect.sel + text { fill: #fff; }
+svg.graph text.dim { opacity: 0.35; }
+svg.graph text.sub, svg.graph text.edge { font: 10.5px var(--sans); fill: var(--faint); }
+svg.graph text.head { font: 600 11px var(--sans); letter-spacing: 0.16em; fill: var(--faint); }
+svg.graph line { stroke: var(--rule); stroke-width: 1.2; }
+svg.graph line.on { stroke: var(--ink); stroke-width: 1.6; }
+svg.graph line.dim { opacity: 0.25; }
+
+.sheet.path { margin-bottom: 8px; padding: 10px 14px; }
+.sheet.path.on { border-color: var(--ink); background: #fff; }
+a.file { display: block; font: 12.5px var(--mono); padding: 5px 10px; border-left: 3px solid transparent; color: var(--soft); overflow-wrap: anywhere; }
+a.file:hover { color: var(--ink); background: var(--sheet); }
+a.file.on { border-left-color: var(--seal); color: var(--ink); background: var(--sheet); }
+.adm { font-size: 13px; padding: 5px 0; border-top: 1px solid var(--rule); margin-top: 6px; }
+.adm.ok { color: var(--pass); }
+.adm.no { color: var(--seal); font-weight: 600; }
+td input[type=text], td select { width: 100%; border: 1px solid var(--rule); background: var(--sheet); padding: 4px 7px; }

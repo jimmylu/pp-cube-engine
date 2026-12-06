@@ -530,7 +530,7 @@ Not built: available dimensions and dimension values; the execution basis by a n
 
 ### 7.3 Permissions
 
-Who a person is comes from an identity provider outside the layer. What they may see is granted inside it, by business metric and by a scope of dimension values ([Product design](product.md), chapter 7), and enforced at every step. Grants are designed and not built.
+Who a person is comes from an identity provider outside the layer. What they may see is granted inside it, by business metric and by a scope of dimension values ([Product design](product.md), chapter 10), and enforced at every step. Grants are designed and not built.
 
 | Step | Enforcement |
 | --- | --- |

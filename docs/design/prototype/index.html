@@ -9,14 +9,15 @@
 <body>
 <!--
   A clickable prototype of docs/design/product.md. Open this file in a browser.
-  There is no server: the data is made up and lives in prototype.js, numbers are
-  computed in the page, and everything changed is forgotten on reload.
+  There is no server: the data is made up and lives in data.js, numbers are
+  computed in the page, and everything changed is forgotten on reload. The
+  scripts are loaded in order: data, core, then one for each part of the product.
   Add ?user=<id> to the address to start as another person: lin, zhoulan,
-  shentuo, guheng, bailu, weichuan.
+  shentuo, guheng, bailu, weichuan, agent.
 -->
 <div class="frame">
   <aside class="rail">
-    <div class="brand">指标语义层<small>产品原型 · 0.1</small></div>
+    <div class="brand">指标语义层<small>产品原型 · 0.2</small></div>
     <nav id="nav"></nav>
     <div class="foot">原型：数据为虚构，刷新即复原。<br>顶部可切换登录的人，看角色、授权和行范围如何改变所见。</div>
   </aside>
@@ -28,6 +29,12 @@
 </div>
 <div id="drawer"></div>
 <div id="toast"></div>
-<script src="prototype.js"></script>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="metrics.js"></script>
+<script src="model.js"></script>
+<script src="define.js"></script>
+<script src="changes.js"></script>
+<script src="access.js"></script>
 </body>
 </html>
