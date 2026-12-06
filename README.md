@@ -38,8 +38,8 @@ on a release, on Presto or Druid, with the basis of the answer
 ([crates/pp-semantic-compute](crates/pp-semantic-compute/README.md)). A metric
 service offers that over gRPC, as a process of its own beside the compile
 service ([crates/pp-semantic-service](crates/pp-semantic-service/README.md)).
-Nothing yet approves a release, and the metric service has no client library
-yet.
+The Java client speaks to both services ([clients/java](clients/java/README.md)).
+Nothing yet approves a release.
 Implemented behaviour is recorded in [openspec/specs](openspec/specs).
 
 Start with [the guide](docs/guide.md); latency figures are in [performance](docs/performance.md), and running it as replicas in [deploying and upgrading](docs/deployment.md). Callers start from [the Java client](clients/java) or [the Python client](clients/python), and [a runnable example](examples/insurance-analytics) with a back end in each. To test a deployment by hand against real engines, follow [the integration test guide](docs/integration-testing.zh-CN.md) (in Chinese) with [its kit](tools/integration-kit).

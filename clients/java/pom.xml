@@ -9,7 +9,7 @@
   <version>0.2.0</version>
   <packaging>jar</packaging>
   <name>pp-cube-engine client</name>
-  <description>A client for the pp-cube-engine compile service: Cube queries in, SQL and parameters out.</description>
+  <description>Clients for the pp-cube-engine compile service (Cube queries in, SQL and parameters out) and metric service (queries by business metric in, rows and their basis out).</description>
   <url>https://github.com/jimmylu/pp-cube-engine</url>
   <licenses>
     <license>
@@ -83,20 +83,40 @@
         <artifactId>protobuf-maven-plugin</artifactId>
         <version>0.6.1</version>
         <configuration>
-          <protoSourceRoot>${project.basedir}/../../crates/pp-cube-service/proto</protoSourceRoot>
-          <includes>
-            <include>engine.proto</include>
-          </includes>
           <protocArtifact>com.google.protobuf:protoc:${protobuf.version}:exe:${os.detected.classifier}</protocArtifact>
           <pluginId>grpc-java</pluginId>
           <pluginArtifact>io.grpc:protoc-gen-grpc-java:${grpc.version}:exe:${os.detected.classifier}</pluginArtifact>
+          <!-- Two contracts are generated into one place; neither run removes the other's. -->
+          <clearOutputDirectory>false</clearOutputDirectory>
         </configuration>
         <executions>
+          <!-- The compile service. -->
           <execution>
+            <id>engine</id>
             <goals>
               <goal>compile</goal>
               <goal>compile-custom</goal>
             </goals>
+            <configuration>
+              <protoSourceRoot>${project.basedir}/../../crates/pp-cube-service/proto</protoSourceRoot>
+              <includes>
+                <include>engine.proto</include>
+              </includes>
+            </configuration>
+          </execution>
+          <!-- The metric service. -->
+          <execution>
+            <id>metric</id>
+            <goals>
+              <goal>compile</goal>
+              <goal>compile-custom</goal>
+            </goals>
+            <configuration>
+              <protoSourceRoot>${project.basedir}/../../crates/pp-semantic-service/proto</protoSourceRoot>
+              <includes>
+                <include>metric.proto</include>
+              </includes>
+            </configuration>
           </execution>
         </executions>
       </plugin>

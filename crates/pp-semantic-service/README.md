@@ -56,7 +56,7 @@ A release is opened when it is first asked for, held to the digests of its recor
 - The token admits a caller and does not identify one: no row-level scope, no permission by metric, no quota by caller.
 - No execution is recorded, so the basis cannot be asked for afterwards by a number.
 - Available dimensions and dimension values are not offered.
-- No client library; a caller generates stubs from the proto.
+- A Java client is in [clients/java](../../clients/java/README.md); for other languages a caller generates stubs from the proto.
 - No metrics endpoint.
 - Doris: computing on a Doris data source fails as `EXECUTE`, since statements are not executed on Doris yet.
 - The repository is a directory; a bucket is not read.

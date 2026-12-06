@@ -197,6 +197,55 @@ fn the_example_runs_the_service_as_the_shipped_deployment_does() {
     assert!(contract.contains("option java_package = \"dev.ppcube.engine.v1\";"));
 }
 
+// scenario: P2-CLIENT-001
+#[test]
+fn the_java_client_of_the_metric_service_is_built_from_its_contract() {
+    // Generated from the metric service's own contract, beside the compile
+    // service's and without removing it.
+    let pom = read(&example().join("../../clients/java/pom.xml"));
+    assert!(pom.contains(
+        "<protoSourceRoot>${project.basedir}/../../crates/pp-semantic-service/proto</protoSourceRoot>"
+    ));
+    assert!(pom.contains("<include>metric.proto</include>"));
+    assert!(pom.contains("<clearOutputDirectory>false</clearOutputDirectory>"));
+    let contract = read(&example().join("../../crates/pp-semantic-service/proto/metric.proto"));
+    assert!(contract.contains("package ppcube.metric.v1;"));
+    assert!(contract.contains("option java_package = \"dev.ppcube.metric.v1\";"));
+
+    // The typed layer reads every result the contract has: a case of a
+    // `oneof`, a refusal code or a failure kind the client does not name
+    // would be read as something else.
+    let client = read(
+        &example().join("../../clients/java/src/main/java/dev/ppcube/client/MetricClient.java"),
+    );
+    let values = |name: &str, prefix: &str| -> Vec<String> {
+        let start = contract
+            .find(&format!("enum {name} {{"))
+            .unwrap_or_else(|| panic!("enum {name}"));
+        contract[start..]
+            .lines()
+            .skip(1)
+            .take_while(|line| !line.starts_with('}'))
+            .filter_map(|line| line.trim().split(' ').next().map(str::to_owned))
+            .filter(|value| value.starts_with(prefix) && !value.ends_with("_UNSPECIFIED"))
+            .collect()
+    };
+    let refusals = values("RefusalCode", "REFUSAL_CODE_");
+    let failures = values("FailureKind", "FAILURE_KIND_");
+    assert_eq!((refusals.len(), failures.len()), (6, 5));
+    for value in refusals.iter().chain(&failures) {
+        assert!(client.contains(&format!("case {value}:")), "{value}");
+    }
+    for rpc in ["Compute", "Check", "ListMetrics", "GetMetric"] {
+        assert!(contract.contains(&format!("rpc {rpc}(")), "{rpc}");
+    }
+    for call in [".compute(", ".check(", ".listMetrics(", ".getMetric("] {
+        assert!(client.contains(call), "{call}");
+    }
+    // A token is not sent over a connection that is not encrypted.
+    assert!(client.contains("A token is not sent over a plaintext connection"));
+}
+
 // scenario: B1-CLIENT-003
 #[test]
 fn the_python_client_is_built_from_the_contract_and_asks_the_same_questions() {
