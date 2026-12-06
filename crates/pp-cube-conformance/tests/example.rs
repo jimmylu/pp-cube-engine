@@ -246,6 +246,198 @@ fn the_java_client_of_the_metric_service_is_built_from_its_contract() {
     assert!(client.contains("A token is not sent over a plaintext connection"));
 }
 
+/// Every file under `folder`, by its path from there, with `/` between parts.
+fn files_under(folder: &Path) -> std::collections::BTreeMap<String, String> {
+    let mut found = Vec::new();
+    collect_all(folder, &mut found);
+    found
+        .into_iter()
+        .map(|path| {
+            let key = path
+                .strip_prefix(folder)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .replace('\\', "/");
+            (key, read(&path))
+        })
+        .collect()
+}
+
+fn collect_all(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect_all(&path, found);
+        } else {
+            found.push(path);
+        }
+    }
+}
+
+// scenario: P2-CLIENT-002
+#[test]
+fn the_example_asks_metrics_of_a_release_its_store_holds() {
+    use pp_semantic_metric::{parse, plan, RefusalCode};
+    use pp_semantic_release::{build, AssetFile};
+
+    let portal: Value = serde_json::from_str(&read(&example().join("portal.json"))).unwrap();
+    let metrics = &portal["metrics"];
+    let (line, version) = (
+        metrics["businessLine"].as_str().unwrap(),
+        metrics["version"].as_str().unwrap(),
+    );
+    let store = example().join("model-store").join(line);
+
+    // The assets of the line are the ones the execution cases are on, whose
+    // answers were worked out by hand and run on the engines.
+    let assets = files_under(&store.join("assets"));
+    let known: std::collections::BTreeMap<String, String> = pp_cube_conformance::semantic::ASSETS
+        .iter()
+        .map(|(_, place, text)| (format!("{place}.yaml"), (*text).to_owned()))
+        .collect();
+    assert!(
+        assets == known,
+        "the example's assets are not the executed ones"
+    );
+
+    // What the store holds of the release is what a release of those assets
+    // writes, byte for byte: nobody edited it, and nothing is beside it.
+    let files: Vec<AssetFile> = assets
+        .iter()
+        .map(|(path, text)| AssetFile {
+            path: path.clone(),
+            text: text.clone(),
+        })
+        .collect();
+    let release = build(version, &files).unwrap_or_else(|error| panic!("{error}"));
+    let mut written = release.files.clone();
+    written.insert(release.manifest.0.clone(), release.manifest.1.clone());
+    let mut held = std::collections::BTreeMap::new();
+    for part in ["releases", "models"] {
+        for (path, text) in files_under(&store.join(part)) {
+            held.insert(format!("{part}/{path}"), text);
+        }
+    }
+    let names = |files: &std::collections::BTreeMap<String, String>| -> Vec<String> {
+        files.keys().cloned().collect()
+    };
+    assert_eq!(names(&held), names(&written));
+    for (path, text) in &written {
+        assert!(held[path] == *text, "{path} is not what the release writes");
+    }
+
+    // Each question is planned on that release as the example expects it to
+    // be answered, or refused as it expects.
+    let bindings =
+        pp_semantic_projection::Bindings::read(&held[&format!("releases/{version}/bindings.json")])
+            .unwrap();
+    let manifest: Value =
+        serde_json::from_str(&pp_cube_conformance::manifest_with_sources("presto").unwrap())
+            .unwrap();
+    let executed = |name: &str| -> Value {
+        manifest["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["name"] == name)
+            .unwrap_or_else(|| panic!("{name}"))["rows"]
+            .clone()
+    };
+    let (mut answered, mut refused) = (0, 0);
+    for question in metrics["questions"].as_array().unwrap() {
+        let name = question["name"].as_str().unwrap();
+        let query = parse(&question["query"].to_string()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        match (plan(&bindings, &query), question.get("refused")) {
+            (Ok(planned), None) => {
+                let expect = &question["expect"];
+                assert_eq!(
+                    expect["implementation"], planned.implementation.technical_metric,
+                    "{name}"
+                );
+                let columns: Vec<&str> = planned
+                    .columns
+                    .iter()
+                    .map(|column| column.id.as_str())
+                    .collect();
+                assert_eq!(expect["columns"], serde_json::json!(columns), "{name}");
+                assert!(!expect["rows"].as_array().unwrap().is_empty(), "{name}");
+                answered += 1;
+            }
+            (Err(refusal), Some(known)) => {
+                let code = match refusal.code {
+                    RefusalCode::NoImplementation => "NO_IMPLEMENTATION",
+                    RefusalCode::UnknownDimension => "UNKNOWN_DIMENSION",
+                    other => panic!("{name}: {other:?}"),
+                };
+                assert_eq!(known["code"], code, "{name}");
+                if let Some(at) = known.get("at") {
+                    assert_eq!(Some(at.as_str().unwrap()), refusal.at.as_deref(), "{name}");
+                }
+                if let Some(reason) = known.get("reason") {
+                    let considered = serde_json::to_string(&refusal.considered).unwrap();
+                    assert!(
+                        considered.contains(&format!("\"{}\"", reason.as_str().unwrap())),
+                        "{name}: {considered}"
+                    );
+                }
+                assert!(known["then"].as_str().is_some_and(|then| !then.is_empty()));
+                refused += 1;
+            }
+            (planned, known) => panic!("{name}: {planned:?} against {known:?}"),
+        }
+    }
+    assert_eq!((answered, refused), (3, 2));
+    // Two of the answers are those of executed cases of the same metric, by
+    // the same dimension, asked there by member.
+    let question = |name: &str| -> Value {
+        metrics["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|question| question["name"] == name)
+            .unwrap()["expect"]["rows"]
+            .clone()
+    };
+    assert_eq!(question("m_paid_by_line"), executed("sl_paid_by_line"));
+    assert_eq!(
+        question("m_severity_by_line_2026"),
+        executed("sl_indemnity_severity_by_line")
+    );
+
+    // The example's metric service is the shipped deployment's, in small:
+    // the same binary of the same image, with the manifest's arguments.
+    let arguments = |text: &str, key: &str, after: &str| -> Vec<String> {
+        text.lines()
+            .skip_while(|line| !line.starts_with(after))
+            .skip_while(|line| line.trim() != key)
+            .skip(1)
+            .map_while(|line| line.trim().strip_prefix("- \""))
+            .map(|rest| rest.strip_suffix('"').unwrap().to_owned())
+            .collect()
+    };
+    let compose = read(&example().join("docker-compose.yaml"));
+    let shipped = read(&example().join("../../deploy/metric-service.yaml"));
+    let (ours, theirs) = (
+        arguments(&compose, "command:", "  metrics:"),
+        arguments(&shipped, "args:", "kind: Deployment"),
+    );
+    assert!(ours.len() >= 14 && theirs.len() >= ours.len(), "{ours:?}");
+    for pair in ours.chunks(2) {
+        let at = theirs.iter().position(|a| *a == pair[0]).expect(&pair[0]);
+        assert_eq!(theirs[at + 1], pair[1], "{}", pair[0]);
+    }
+    let binary = "/usr/local/bin/ppcube-metric-service";
+    assert!(compose.contains(&format!("entrypoint: [\"{binary}\"]")));
+    assert!(shipped.contains(&format!("command: [\"{binary}\"]")));
+    // Its connection file holds no secret, and names the example's warehouse.
+    let connections = read(&example().join("metrics/connections.yaml"));
+    assert!(connections.contains("url: http://warehouse:8080"));
+    assert!(!connections
+        .lines()
+        .any(|line| !line.trim_start().starts_with('#') && line.contains("_file:")));
+}
+
 // scenario: B1-CLIENT-003
 #[test]
 fn the_python_client_is_built_from_the_contract_and_asks_the_same_questions() {

@@ -1,0 +1,8 @@
+id: m_paid
+version: 1
+implements: { metric: paid_losses, version: 1 }
+view: paid_claims
+type: simple
+input: paid
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

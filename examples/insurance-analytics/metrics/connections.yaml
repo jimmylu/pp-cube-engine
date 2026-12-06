@@ -1,0 +1,11 @@
+# Where the metric service finds the engines of the releases it serves, by
+# data source. A real one names the file that holds the account's secret
+# (password_file) and an encrypted URL; this warehouse is a test engine on the
+# example's own network and has no accounts.
+data_sources:
+  warehouse:
+    engine: presto
+    url: http://warehouse:8080
+    user: metric-service
+    catalog: memory
+    timeout_seconds: 60

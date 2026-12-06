@@ -1322,8 +1322,10 @@ dependencies = [
  "insta",
  "pp-cube-compile",
  "pp-cube-model",
+ "pp-semantic-metric",
  "pp-semantic-model",
  "pp-semantic-projection",
+ "pp-semantic-release",
  "serde_json",
 ]
 

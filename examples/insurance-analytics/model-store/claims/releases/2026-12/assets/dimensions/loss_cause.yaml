@@ -1,0 +1,6 @@
+id: loss_cause
+version: 1
+name: Cause of loss
+type: categorical
+data_type: string
+master_data: claims/causes

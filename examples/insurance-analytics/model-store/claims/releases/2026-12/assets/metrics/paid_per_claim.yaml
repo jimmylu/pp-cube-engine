@@ -1,0 +1,5 @@
+id: paid_per_claim
+version: 1
+name: Paid per claim
+definition: Paid losses divided by the claims paid on.
+owner: claims-analytics

@@ -1,0 +1,9 @@
+id: loss_line
+version: 1
+name: Line of business
+type: categorical
+data_type: string
+values:
+  - { value: MOTOR }
+  - { value: PROPERTY }
+  - { value: LIABILITY }

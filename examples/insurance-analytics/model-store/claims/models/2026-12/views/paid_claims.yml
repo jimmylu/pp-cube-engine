@@ -1,0 +1,24 @@
+views:
+- name: paid_claims
+  cubes:
+  - join_path: payment_rows
+    includes:
+    - paid
+    - paid_at
+    - payment_type
+    - m_collision_paid
+    - m_indemnity_severity
+    - m_net_of_expenses
+    - m_paid
+    - m_paid_change
+    - m_paid_per_claim
+    - m_paid_prior_year
+    - m_paid_ytd
+  - join_path: payment_rows.claim_rows
+    includes:
+    - claim_count
+    - cause_cd
+  - join_path: payment_rows.claim_rows.policy_rows.product_rows
+    includes:
+    - line_of_business
+  title: Paid claims

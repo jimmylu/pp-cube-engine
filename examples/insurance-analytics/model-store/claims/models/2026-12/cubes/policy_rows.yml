@@ -1,0 +1,18 @@
+cubes:
+- name: policy_rows
+  sql_table: dw.ins_policy
+  data_source: warehouse
+  public: false
+  joins:
+  - name: product_rows
+    relationship: many_to_one
+    sql: '{CUBE}.product_cd = {product_rows.product_cd}'
+  dimensions:
+  - name: policy_id
+    sql: '{CUBE}.policy_id'
+    type: number
+    primary_key: true
+  - name: product_cd
+    sql: '{CUBE}.product_cd'
+    type: string
+    primary_key: false

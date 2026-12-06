@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "metrics": {
+    "collision_paid": {
+      "version": 1,
+      "name": "Paid on collisions",
+      "implementations": [
+        {
+          "technical_metric": "m_collision_paid",
+          "version": 1,
+          "view": "paid_claims",
+          "member": "paid_claims.m_collision_paid",
+          "time": "paid_claims.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "loss_cause": "paid_claims.cause_cd",
+            "loss_line": "paid_claims.line_of_business",
+            "payment_date": "paid_claims.paid_at",
+            "payment_kind": "paid_claims.payment_type"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(payment_rows.paid_amount)[loss_cause equals COLLISION] by payment_date"
+        }
+      ]
+    },
+    "indemnity_severity": {
+      "version": 1,
+      "name": "Indemnity severity",
+      "implementations": [
+        {
+          "technical_metric": "m_indemnity_severity",
+          "version": 1,
+          "view": "paid_claims",
+          "member": "paid_claims.m_indemnity_severity",
+          "time": "paid_claims.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "loss_cause": "paid_claims.cause_cd",
+            "loss_line": "paid_claims.line_of_business",
+            "payment_date": "paid_claims.paid_at",
+            "payment_kind": "paid_claims.payment_type"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(payment_rows.paid_amount)[payment_kind equals INDEMNITY] / count(claim_rows) by payment_date"
+        }
+      ]
+    },
+    "paid_change": {
+      "version": 1,
+      "name": "Paid losses, change on the year",
+      "implementations": [
+        {
+          "technical_metric": "m_paid_change",
+          "version": 1,
+          "view": "paid_claims",
+          "member": "paid_claims.m_paid_change",
+          "time": "paid_claims.paid_at",
+          "time_required": true,
+          "dimensions": {
+            "loss_cause": "paid_claims.cause_cd",
+            "loss_line": "paid_claims.line_of_business",
+            "payment_date": "paid_claims.paid_at",
+            "payment_kind": "paid_claims.payment_type"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(payment_rows.paid_amount) - sum(payment_rows.paid_amount) shifted 1 year by payment_date"
+        }
+      ]
+    },
+    "paid_losses": {
+      "version": 1,
+      "name": "Paid losses",
+      "implementations": [
+        {
+          "technical_metric": "m_paid",
+          "version": 1,
+          "view": "paid_claims",
+          "member": "paid_claims.m_paid",
+          "time": "paid_claims.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "loss_cause": "paid_claims.cause_cd",
+            "loss_line": "paid_claims.line_of_business",
+            "payment_date": "paid_claims.paid_at",
+            "payment_kind": "paid_claims.payment_type"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(payment_rows.paid_amount) by payment_date"
+        }
+      ]
+    },
+    "paid_net_of_expenses": {
+      "version": 1,
+      "name": "Paid, net of expenses",
+      "implementations": [
+        {
+          "technical_metric": "m_net_of_expenses",
+          "version": 1,
+          "view": "paid_claims",
+          "member": "paid_claims.m_net_of_expenses",
+          "time": "paid_claims.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "loss_cause": "paid_claims.cause_cd",
+            "loss_line": "paid_claims.line_of_business",
+            "payment_date": "paid_claims.paid_at",
+            "payment_kind": "paid_claims.payment_type"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(payment_rows.paid_amount) - sum(payment_rows.paid_amount)[payment_kind equals EXPENSE] by payment_date"
+        }
+      ]
+    },
+    "paid_per_claim": {
+      "version": 1,
+      "name": "Paid per claim",
+      "implementations": [
+        {
+          "technical_metric": "m_paid_per_claim",
+          "version": 1,
+          "view": "paid_claims",
+          "member": "paid_claims.m_paid_per_claim",
+          "time": "paid_claims.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "loss_cause": "paid_claims.cause_cd",
+            "loss_line": "paid_claims.line_of_business",
+            "payment_date": "paid_claims.paid_at",
+            "payment_kind": "paid_claims.payment_type"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(payment_rows.paid_amount) / count(claim_rows) by payment_date"
+        }
+      ]
+    },
+    "paid_prior_year": {
+      "version": 1,
+      "name": "Paid losses, prior year",
+      "implementations": [
+        {
+          "technical_metric": "m_paid_prior_year",
+          "version": 1,
+          "view": "paid_claims",
+          "member": "paid_claims.m_paid_prior_year",
+          "time": "paid_claims.paid_at",
+          "time_required": true,
+          "dimensions": {
+            "loss_cause": "paid_claims.cause_cd",
+            "loss_line": "paid_claims.line_of_business",
+            "payment_date": "paid_claims.paid_at",
+            "payment_kind": "paid_claims.payment_type"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(payment_rows.paid_amount) shifted 1 year by payment_date"
+        }
+      ]
+    },
+    "paid_year_to_date": {
+      "version": 1,
+      "name": "Paid losses, year to date",
+      "implementations": [
+        {
+          "technical_metric": "m_paid_ytd",
+          "version": 1,
+          "view": "paid_claims",
+          "member": "paid_claims.m_paid_ytd",
+          "time": "paid_claims.paid_at",
+          "time_required": true,
+          "dimensions": {
+            "loss_cause": "paid_claims.cause_cd",
+            "loss_line": "paid_claims.line_of_business",
+            "payment_date": "paid_claims.paid_at",
+            "payment_kind": "paid_claims.payment_type"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(payment_rows.paid_amount) over year to date by payment_date"
+        }
+      ]
+    }
+  },
+  "dimensions": {
+    "loss_cause": {
+      "name": "Cause of loss",
+      "type": "categorical"
+    },
+    "loss_line": {
+      "name": "Line of business",
+      "type": "categorical"
+    },
+    "payment_date": {
+      "name": "Payment date",
+      "type": "time"
+    },
+    "payment_kind": {
+      "name": "Payment kind",
+      "type": "categorical"
+    }
+  }
+}

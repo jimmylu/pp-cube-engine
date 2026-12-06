@@ -1,0 +1,119 @@
+cubes:
+- name: payment_rows
+  sql: SELECT * FROM dw.ins_claim_payment WHERE paid_amount >= 100
+  data_source: warehouse
+  public: false
+  joins:
+  - name: claim_rows
+    relationship: many_to_one
+    sql: '{CUBE}.claim_id = {claim_rows.claim_id}'
+  dimensions:
+  - name: payment_id
+    sql: '{CUBE}.payment_id'
+    type: number
+    primary_key: true
+  - name: claim_id
+    sql: '{CUBE}.claim_id'
+    type: number
+    primary_key: false
+  - name: payment_type
+    sql: '{CUBE}.payment_type'
+    type: string
+    primary_key: false
+  - name: paid_at
+    sql: '{CUBE}.paid_at'
+    type: time
+    primary_key: false
+  - name: paid_amount
+    sql: '{CUBE}.paid_amount'
+    type: number
+    primary_key: false
+  measures:
+  - name: paid
+    type: sum
+    sql: '{CUBE}.paid_amount'
+  - name: m_collision_paid
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{claim_rows.cause_cd} = ''COLLISION'''
+    meta:
+      business_metric: collision_paid
+      technical_metric: m_collision_paid
+      version: 1
+  - name: m_indemnity_severity__numerator_filtered
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{CUBE}.payment_type = ''INDEMNITY'''
+  - name: m_indemnity_severity
+    type: number
+    sql: '{m_indemnity_severity__numerator_filtered} / NULLIF({claim_rows.claim_count}, 0)'
+    meta:
+      business_metric: indemnity_severity
+      technical_metric: m_indemnity_severity
+      version: 1
+  - name: m_net_of_expenses__expenses_filtered
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{CUBE}.payment_type = ''EXPENSE'''
+  - name: m_net_of_expenses
+    type: number
+    sql: ({paid} - {m_net_of_expenses__expenses_filtered})
+    meta:
+      business_metric: paid_net_of_expenses
+      technical_metric: m_net_of_expenses
+      version: 1
+  - name: m_paid
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    meta:
+      business_metric: paid_losses
+      technical_metric: m_paid
+      version: 1
+  - name: m_paid_change__prior_shifted
+    type: number
+    sql: '{paid}'
+    multi_stage: true
+    time_shift:
+    - time_dimension: paid_at
+      interval: 1 year
+      type: prior
+  - name: m_paid_change
+    type: number
+    sql: ({paid} - {m_paid_change__prior_shifted})
+    meta:
+      business_metric: paid_change
+      technical_metric: m_paid_change
+      version: 1
+    multi_stage: true
+  - name: m_paid_per_claim
+    type: number
+    sql: ({m_paid} / NULLIF({claim_rows.claim_count}, 0))
+    meta:
+      business_metric: paid_per_claim
+      technical_metric: m_paid_per_claim
+      version: 1
+  - name: m_paid_prior_year
+    type: number
+    sql: '{paid}'
+    meta:
+      business_metric: paid_prior_year
+      technical_metric: m_paid_prior_year
+      version: 1
+    multi_stage: true
+    time_shift:
+    - time_dimension: paid_at
+      interval: 1 year
+      type: prior
+  - name: m_paid_ytd
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    meta:
+      business_metric: paid_year_to_date
+      technical_metric: m_paid_ytd
+      version: 1
+    rolling_window:
+      type: to_date
+      granularity: year

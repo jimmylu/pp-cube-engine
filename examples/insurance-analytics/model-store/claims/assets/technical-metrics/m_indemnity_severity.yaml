@@ -1,0 +1,12 @@
+id: m_indemnity_severity
+version: 1
+implements: { metric: indemnity_severity, version: 1 }
+view: paid_claims
+type: ratio
+numerator:
+  name: paid
+  filter:
+    - { member: payment_type, operator: equals, values: [INDEMNITY] }
+denominator: claim_count
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

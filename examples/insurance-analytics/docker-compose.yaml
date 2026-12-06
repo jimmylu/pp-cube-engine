@@ -1,5 +1,6 @@
-# The two systems the portal talks to: the compile service, set up as
-# deploy/kubernetes.yaml sets up a replica, and the warehouse it compiles for.
+# The systems the portal talks to: the compile service, set up as
+# deploy/kubernetes.yaml sets up a replica; the metric service, set up as
+# deploy/metric-service.yaml does; and the warehouse.
 #
 # run.sh makes the certificate and tokens under .run/ and starts this; see README.md.
 services:
@@ -34,6 +35,37 @@ services:
     ports:
       - "127.0.0.1::50051"
       - "127.0.0.1::9100"
+    read_only: true
+    cap_drop: ["ALL"]
+
+  metrics:
+    # The same image, started as its other binary. Only this service is given
+    # a connection to the warehouse.
+    image: ${PPCUBE_IMAGE:-ppcube-example:local}
+    entrypoint: ["/usr/local/bin/ppcube-metric-service"]
+    command:
+      - "--listen"
+      - "0.0.0.0:50061"
+      - "--metrics-listen"
+      - "0.0.0.0:9101"
+      - "--tls-cert"
+      - "/etc/pp-cube-engine/tls.crt"
+      - "--tls-key"
+      - "/etc/pp-cube-engine/tls.key"
+      - "--token-file"
+      - "/etc/pp-cube-engine/read.token"
+      - "--repository"
+      - "/var/lib/pp-cube-engine/repository"
+      - "--connections"
+      - "/etc/pp-cube-engine-connections/connections.yaml"
+    volumes:
+      - ./.run/secrets:/etc/pp-cube-engine:ro
+      - ./metrics:/etc/pp-cube-engine-connections:ro
+      # The same shared storage: releases are read from it, as models are.
+      - ./model-store:/var/lib/pp-cube-engine/repository:ro
+    ports:
+      - "127.0.0.1::50061"
+      - "127.0.0.1::9101"
     read_only: true
     cap_drop: ["ALL"]
 
