@@ -10,5 +10,7 @@
 
 pub mod grpc;
 mod releases;
+mod telemetry;
 
 pub use releases::Releases;
+pub use telemetry::Telemetry;

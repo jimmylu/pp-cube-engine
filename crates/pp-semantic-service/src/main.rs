@@ -14,13 +14,15 @@ use pp_semantic_service::grpc::{
     health::health_server::HealthServer, wire::metric_service_server::MetricServiceServer, Access,
     HealthService, Service,
 };
-use pp_semantic_service::Releases;
+use pp_semantic_service::{Releases, Telemetry};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 type Failure = Box<dyn std::error::Error>;
 
 const USAGE: &str = "\
 usage: ppcube-metric-service --listen <address> --repository <directory> --connections <file>
                              [--tls-cert <file> --tls-key <file>] [--token-file <file>]
+                             [--metrics-listen <address>]
                              [--max-computing <n>] [--max-releases <n>]
                              [--max-request-bytes <n>] [--drain-seconds <n>] [--log json|off]
 
@@ -28,8 +30,9 @@ Serves queries by business metric on the releases of the repository. Beyond
 loopback, --listen needs --tls-cert, --tls-key and --token-file.
 ";
 
-const OPTIONS: [&str; 11] = [
+const OPTIONS: [&str; 12] = [
     "--listen",
+    "--metrics-listen",
     "--repository",
     "--connections",
     "--tls-cert",
@@ -41,6 +44,43 @@ const OPTIONS: [&str; 11] = [
     "--drain-seconds",
     "--log",
 ];
+
+/// Answers `GET /metrics` with the Prometheus text format and nothing else.
+/// Not encrypted and without a token: it says how many calls ended how, and
+/// nothing of any of them. It is what an orchestrator probes.
+async fn serve_metrics(listener: tokio::net::TcpListener, telemetry: Arc<Telemetry>) {
+    loop {
+        let Ok((mut stream, _)) = listener.accept().await else {
+            continue;
+        };
+        let telemetry = Arc::clone(&telemetry);
+        tokio::spawn(async move {
+            // A scrape is one small request; bound both its size and its time.
+            let exchange = async {
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") && request.len() < 8192 {
+                    match stream.read(&mut chunk).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => request.extend_from_slice(&chunk[..read]),
+                    }
+                }
+                let (status, body) = if request.starts_with(b"GET /metrics ") {
+                    ("200 OK", telemetry.render())
+                } else {
+                    ("404 Not Found", String::new())
+                };
+                let response = format!(
+                    "HTTP/1.1 {status}\r\ncontent-type: text/plain; version=0.0.4\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            };
+            let _ = tokio::time::timeout(Duration::from_secs(5), exchange).await;
+        });
+    }
+}
 
 fn run() -> Result<(), Failure> {
     let mut args = std::env::args().skip(1);
@@ -105,12 +145,18 @@ fn run() -> Result<(), Failure> {
         return Err("a non-loopback --listen needs --tls-cert, --tls-key and --token-file".into());
     }
 
+    let metrics_address: Option<SocketAddr> = options
+        .get("--metrics-listen")
+        .map(|text| text.parse())
+        .transpose()?;
+
     let releases = Arc::new(Releases::new(Directory::new(repository), max_releases));
     let mut service =
         Service::new(releases, Arc::new(connections), max_computing).with_access(access);
     if log {
         service = service.with_log(|line| eprintln!("{line}"));
     }
+    let telemetry = service.telemetry();
     let serving = Arc::new(AtomicBool::new(true));
     let health = HealthService::new(Arc::clone(&serving));
 
@@ -144,7 +190,15 @@ fn run() -> Result<(), Failure> {
                 server.tls_config(tonic::transport::ServerTlsConfig::new().identity(identity))?;
         }
         let listener = tokio::net::TcpListener::bind(address).await?;
+        let metrics_listener = match metrics_address {
+            Some(address) => Some(tokio::net::TcpListener::bind(address).await?),
+            None => None,
+        };
         println!("listening {}", listener.local_addr()?);
+        if let Some(listener) = metrics_listener {
+            println!("metrics {}", listener.local_addr()?);
+            tokio::spawn(serve_metrics(listener, telemetry));
+        }
         std::io::stdout().flush()?;
 
         // On a signal: report NOT_SERVING, accept nothing new, let running

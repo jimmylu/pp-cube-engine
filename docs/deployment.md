@@ -17,8 +17,9 @@ gh attestation verify oci://ghcr.io/jimmylu/pp-cube-engine@sha256:<digest> \
   --repo jimmylu/pp-cube-engine
 ```
 
-The digest is in the release notes. The image holds the binary and no shell,
-and runs as a non-root user.
+The digest is in the release notes. The image holds two binaries and no shell,
+and runs as a non-root user: the compile service, which it starts by default,
+and the metric service, which a container names as its command.
 
 ## The manifest
 
@@ -66,6 +67,53 @@ gRPC-aware proxy in front does it for them.
 **Another platform.** Nothing here needs Kubernetes. Run the same image with
 the same arguments under any supervisor that restarts it, sends SIGTERM to
 stop it and waits 30 seconds; put a TCP or gRPC balancer in front.
+
+## The metric service
+
+The image holds a second binary, `ppcube-metric-service`: queries by business
+metric over gRPC, which it plans, compiles and executes on an engine. It is a
+second deployment, [deploy/metric-service.yaml](../deploy/metric-service.yaml),
+of the same image started with another command. The compile service above is
+not changed by it and is given nothing of it: the two have separate secrets,
+and only the metric service holds a connection to an engine. Its options are in
+its [guide](../crates/pp-semantic-service/README.md).
+
+Yours to supply; the file says where:
+
+- **The image**, the same digest as the compile service's.
+- **A secret `pp-cube-engine-metrics`** with `tls.crt`, `tls.key`, the
+  `read.token` callers send, and one file for the secret of each engine
+  account. Everything is read at start.
+- **The connection file**, in the ConfigMap of the manifest: for each data
+  source of your releases the engine, its URL, the account, and the *file*
+  that holds the account's secret. The file itself holds none, and the service
+  does not start with one that does. A secret is sent only over an encrypted
+  connection. Give the service an account that can read and nothing else:
+  every caller with the token sees what that account sees.
+- **The repository.** Releases are read from shared storage, read-only: the
+  same storage the compile service reads its models from, mounted at
+  `/var/lib/pp-cube-engine/repository`. A directory only; a bucket is not read yet.
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Replicas, rolling update, disruption budget | 3, one at a time, at least 2 | As the compile service |
+| Readiness and liveness | `GET /metrics` on 9101 | It answers once the service is bound. The gRPC port is encrypted |
+| `--max-computing` | 8 | Queries computed at once in one replica. One more is turned away as `RESOURCE_EXHAUSTED`; it does not wait |
+| Engine timeout | 60 s, in the connection file | How long one query waits for its engine |
+| `--drain-seconds` | 75 | Longer than the engine timeout, so a query that is running when the replica is told to stop can finish |
+| Grace period | 90 s | Longer than the drain |
+| CPU and memory | 1 core, 512 Mi to 1 Gi | Starting values, not measured. A computation mostly waits for an engine |
+
+Watch `ppcube_metric_requests_total` by outcome. `busy` means replicas are at
+`--max-computing`: add replicas, or raise it if the engine has room.
+`execute` is the engine: unreachable, too slow, or refusing. `release` is a
+caller naming a version that is not in the repository, or one that is not
+complete. A release is read when it is first asked for and kept, so a new
+version needs no restart.
+
+What this deployment does not do yet: it does not know who asks, so there is
+no row-level scope by caller; it records no execution; and it does not
+execute on Doris.
 
 ## Upgrading
 

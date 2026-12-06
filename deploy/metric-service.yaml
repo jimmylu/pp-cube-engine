@@ -1,0 +1,180 @@
+# The pp-cube-engine metric service as three replicas on Kubernetes.
+#
+# It is the same image as the compile service of deploy/kubernetes.yaml,
+# started with another command. The two are separate deployments with separate
+# secrets: only this one is given a connection to an engine.
+#
+# Yours to supply before `kubectl apply -f deploy/metric-service.yaml`:
+#
+#   1. The image. Replace the tag by the digest of the release you verified:
+#        gh attestation verify oci://ghcr.io/jimmylu/pp-cube-engine@sha256:… --repo jimmylu/pp-cube-engine
+#   2. The secret `pp-cube-engine-metrics`, with the certificate, its key, the token
+#      callers send and the secret of each engine account:
+#        kubectl create secret generic pp-cube-engine-metrics \
+#          --from-file=tls.crt=server.pem --from-file=tls.key=server.key \
+#          --from-file=read.token --from-file=warehouse.secret
+#   3. The connection file, in the ConfigMap below: one entry for each data
+#      source of your releases. It holds no secret; it names the file that does.
+#      The account should be able to read and nothing else.
+#   4. The repository. The volume `repository` is a claim on the shared storage
+#      releases are written to, the same storage the compile service reads its
+#      models from; name your own claim.
+#
+# Everything else is described in docs/deployment.md. A test starts the service
+# with exactly the arguments below, so an option the service does not have
+# cannot be written here unnoticed.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pp-cube-engine-metrics
+data:
+  connections.yaml: |
+    data_sources:
+      warehouse:
+        engine: presto
+        url: https://presto.example.internal:8443
+        user: pp-cube-engine-metrics
+        password_file: /etc/pp-cube-engine/warehouse.secret
+        catalog: hive
+        timeout_seconds: 60
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pp-cube-engine-metrics
+  labels:
+    app.kubernetes.io/name: pp-cube-engine-metrics
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pp-cube-engine-metrics
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # One replica at a time: two keep serving while one is replaced.
+      maxUnavailable: 1
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pp-cube-engine-metrics
+    spec:
+      # Longer than --drain-seconds, so a replica finishes its requests. A
+      # request waits for an engine for up to the connection's timeout.
+      terminationGracePeriodSeconds: 90
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: pp-cube-engine-metrics
+      containers:
+        - name: service
+          image: ghcr.io/jimmylu/pp-cube-engine:0.2.0
+          # The image starts the compile service unless told otherwise.
+          command: ["/usr/local/bin/ppcube-metric-service"]
+          args:
+            - "--listen"
+            - "0.0.0.0:50061"
+            - "--metrics-listen"
+            - "0.0.0.0:9101"
+            - "--tls-cert"
+            - "/etc/pp-cube-engine/tls.crt"
+            - "--tls-key"
+            - "/etc/pp-cube-engine/tls.key"
+            - "--token-file"
+            - "/etc/pp-cube-engine/read.token"
+            - "--repository"
+            - "/var/lib/pp-cube-engine/repository"
+            - "--connections"
+            - "/etc/pp-cube-engine-connections/connections.yaml"
+            - "--max-computing"
+            - "8"
+            - "--max-releases"
+            - "64"
+            - "--drain-seconds"
+            - "75"
+          ports:
+            - name: grpc
+              containerPort: 50061
+            - name: metrics
+              containerPort: 9101
+          # The metrics endpoint answers once the service is bound. The gRPC
+          # port is encrypted, which a Kubernetes gRPC probe cannot speak.
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 20
+            failureThreshold: 3
+          # Starting values, not measured ones. A computation mostly waits for
+          # an engine; compiling it uses one core for a moment. Set them from
+          # your own load.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: secrets
+              mountPath: /etc/pp-cube-engine
+              readOnly: true
+            - name: connections
+              mountPath: /etc/pp-cube-engine-connections
+              readOnly: true
+            - name: repository
+              mountPath: /var/lib/pp-cube-engine/repository
+              readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: pp-cube-engine-metrics
+        - name: connections
+          configMap:
+            name: pp-cube-engine-metrics
+        - name: repository
+          persistentVolumeClaim:
+            claimName: pp-cube-engine-models
+            readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pp-cube-engine-metrics
+  labels:
+    app.kubernetes.io/name: pp-cube-engine-metrics
+spec:
+  selector:
+    app.kubernetes.io/name: pp-cube-engine-metrics
+  ports:
+    - name: grpc
+      port: 50061
+      targetPort: grpc
+---
+# A node drain or an upgrade of the cluster takes one replica at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pp-cube-engine-metrics
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pp-cube-engine-metrics

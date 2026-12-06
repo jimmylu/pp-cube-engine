@@ -11,6 +11,7 @@ use tokio::sync::Semaphore;
 use tonic::{Request, Response, Status};
 
 use crate::releases::Releases;
+use crate::telemetry::Telemetry;
 
 pub mod wire {
     tonic::include_proto!("ppcube.metric.v1");
@@ -81,6 +82,7 @@ pub struct Service {
     access: Access,
     /// How many queries may be computed at once; one more is refused, not queued.
     computing: Arc<Semaphore>,
+    telemetry: Arc<Telemetry>,
     log: Option<Log>,
 }
 
@@ -90,11 +92,18 @@ impl Service {
         engines: Arc<dyn Engines + Send + Sync>,
         max_computing: usize,
     ) -> Self {
+        let max_computing = max_computing.max(1);
+        let computing = Arc::new(Semaphore::new(max_computing));
         Service {
+            telemetry: Arc::new(Telemetry::new(
+                Arc::clone(&releases),
+                Arc::clone(&computing),
+                max_computing,
+            )),
             releases,
             engines,
             access: Access::default(),
-            computing: Arc::new(Semaphore::new(max_computing.max(1))),
+            computing,
             log: None,
         }
     }
@@ -102,6 +111,18 @@ impl Service {
     pub fn with_access(mut self, access: Access) -> Self {
         self.access = access;
         self
+    }
+
+    /// What the service counts, for the host to expose.
+    pub fn telemetry(&self) -> Arc<Telemetry> {
+        Arc::clone(&self.telemetry)
+    }
+
+    /// A caller that is not admitted is counted, and nothing else is said of it.
+    fn admits<T>(&self, rpc: &'static str, request: &Request<T>) -> Result<(), Status> {
+        self.access.admits(request).inspect_err(|_| {
+            self.telemetry.count(rpc, "unauthenticated");
+        })
     }
 
     /// One line a request, as JSON: the call, the release, how it ended and
@@ -113,12 +134,13 @@ impl Service {
 
     fn told(
         &self,
-        rpc: &str,
+        rpc: &'static str,
         release: &wire::Release,
         request_id: &str,
-        outcome: &str,
+        outcome: &'static str,
         started: Instant,
     ) {
+        self.telemetry.count(rpc, outcome);
         let Some(log) = &self.log else { return };
         // What a caller wrote is logged only where it is a name.
         let name = |text: &str| {
@@ -255,11 +277,11 @@ impl wire::metric_service_server::MetricService for Service {
         request: Request<wire::QueryRequest>,
     ) -> Result<Response<wire::ComputeResponse>, Status> {
         use wire::compute_response::Result as Sent;
-        self.access.admits(&request)?;
+        self.admits("Compute", &request)?;
         let started = Instant::now();
         let request = request.into_inner();
         let release = release_of(request.release)?;
-        let done = |outcome: &str, result: Sent| {
+        let done = |outcome: &'static str, result: Sent| {
             self.told("Compute", &release, &request.request_id, outcome, started);
             Ok(Response::new(wire::ComputeResponse {
                 result: Some(result),
@@ -301,11 +323,11 @@ impl wire::metric_service_server::MetricService for Service {
         request: Request<wire::QueryRequest>,
     ) -> Result<Response<wire::CheckResponse>, Status> {
         use wire::check_response::Result as Sent;
-        self.access.admits(&request)?;
+        self.admits("Check", &request)?;
         let started = Instant::now();
         let request = request.into_inner();
         let release = release_of(request.release)?;
-        let done = |outcome: &str, result: Sent| {
+        let done = |outcome: &'static str, result: Sent| {
             self.told("Check", &release, &request.request_id, outcome, started);
             Ok(Response::new(wire::CheckResponse {
                 result: Some(result),
@@ -333,7 +355,7 @@ impl wire::metric_service_server::MetricService for Service {
         request: Request<wire::ListMetricsRequest>,
     ) -> Result<Response<wire::ListMetricsResponse>, Status> {
         use wire::list_metrics_response::Result as Sent;
-        self.access.admits(&request)?;
+        self.admits("ListMetrics", &request)?;
         let started = Instant::now();
         let release = release_of(request.into_inner().release)?;
         let (outcome, result) = match self.snapshot(&release).await? {
@@ -371,7 +393,7 @@ impl wire::metric_service_server::MetricService for Service {
         request: Request<wire::GetMetricRequest>,
     ) -> Result<Response<wire::GetMetricResponse>, Status> {
         use wire::get_metric_response::Result as Sent;
-        self.access.admits(&request)?;
+        self.admits("GetMetric", &request)?;
         let started = Instant::now();
         let request = request.into_inner();
         let release = release_of(request.release)?;

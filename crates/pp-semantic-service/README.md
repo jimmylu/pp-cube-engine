@@ -7,7 +7,7 @@ ppcube-metric-service --listen 127.0.0.1:50061 \
                       --repository /mnt/semantic --connections connections.yaml
 ```
 
-It prints `listening <address>` when it is ready.
+It prints `listening <address>` when it is ready, and `metrics <address>` when it has a metrics endpoint.
 
 A process of its own. The compile service ([pp-cube-service](../pp-cube-service/README.md)) goes on compiling and holds no credential of an engine; this one embeds the kernel as a library, reads releases from the repository and holds the connections. The two share no code and no port.
 
@@ -37,6 +37,7 @@ None of the three is a gRPC error. A gRPC status is for the call itself: `UNAUTH
 | `--listen` | The address. Beyond this host it needs `--tls-cert`, `--tls-key` and `--token-file` |
 | `--repository` | The directory releases are in: `<line>/releases/<version>/` and `<line>/models/<version>/` |
 | `--connections` | The connection file of [pp-semantic-execute](../pp-semantic-execute/README.md). It holds no secret; it names the variable or the file that does |
+| `--metrics-listen` | An address for `GET /metrics`, in the Prometheus text format; also what an orchestrator probes. Not encrypted and without a token: keep it inside the cluster |
 | `--tls-cert`, `--tls-key` | The server's certificate and key, PEM |
 | `--token-file` | A file with the bearer token callers send, at least 16 visible characters |
 | `--max-computing` | How many queries are computed at once; 8. One more is turned away at once, not queued |
@@ -46,6 +47,21 @@ None of the three is a gRPC error. A gRPC status is for the call itself: `UNAUTH
 | `--log` | `json` (one line a request on the error stream) or `off` |
 
 A log line holds the call, the release, the request's id, how it ended and how long it took. It holds no query, no value and no credential, and what a caller wrote is logged only where it is a plain name.
+
+## Metrics
+
+| Metric | Says |
+| --- | --- |
+| `ppcube_metric_requests_total{rpc,outcome}` | Calls by how they ended: `ok`, `refused`, `busy`, `unauthenticated`, or the step that failed (`release`, `no-connection`, `compile`, `execute`, `answer`) |
+| `ppcube_metric_computing`, `ppcube_metric_computing_limit` | Queries being computed now, and `--max-computing`. At the limit, callers are turned away as `busy` |
+| `ppcube_metric_releases_open` | Releases kept open |
+| `ppcube_metric_build_info{version}` | The version that runs |
+
+The labels are the call and its outcome. No release, metric or query is a label or a value.
+
+## Deploying
+
+The image of the compile service holds this binary too; a container that is to be the metric service names `/usr/local/bin/ppcube-metric-service` as its command. [deploy/metric-service.yaml](../../deploy/metric-service.yaml) runs three replicas of it, and [Deploying and upgrading](../../docs/deployment.md) explains the manifest. On a signal the service tells its callers, lets running requests finish and exits; a client that holds a connection does not hold it back.
 
 ## Releases
 
@@ -57,7 +73,6 @@ A release is opened when it is first asked for, held to the digests of its recor
 - No execution is recorded, so the basis cannot be asked for afterwards by a number.
 - Available dimensions and dimension values are not offered.
 - A Java client is in [clients/java](../../clients/java/README.md); for other languages a caller generates stubs from the proto.
-- No metrics endpoint.
 - Doris: computing on a Doris data source fails as `EXECUTE`, since statements are not executed on Doris yet.
 - The repository is a directory; a bucket is not read.
 
