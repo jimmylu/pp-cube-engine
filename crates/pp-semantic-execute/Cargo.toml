@@ -14,6 +14,12 @@ serde_json = "1"
 serde_norway = "0.9"
 # The blocking HTTP client the compile service uses for its store, on rustls.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+# Doris speaks MySQL's protocol. Of the clients considered (the change
+# `add-doris-execution` has the comparison), this is the one that brings TLS
+# on rustls and passes the licence and advisory checks. It is asynchronous;
+# `doris.rs` runs it to completion on a runtime of its own.
+mysql_async = { version = "0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "ring", "tls12"] }
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "time"] }
 
 [dev-dependencies]
 pp-cube-model = { path = "../pp-cube-model" }

@@ -16,8 +16,7 @@ use serde::Deserialize;
 pub enum Engine {
     Presto,
     Druid,
-    /// Known, so that one file can describe every data source; statements
-    /// are not executed on it yet.
+    /// Asked over MySQL's protocol, on the query port of a frontend.
     Doris,
 }
 
@@ -43,6 +42,7 @@ pub struct Connection {
     secret: Option<String>,
     catalog: Option<String>,
     schema: Option<String>,
+    ca_file: Option<String>,
     timeout: Duration,
 }
 
@@ -55,6 +55,7 @@ impl fmt::Debug for Connection {
             .field("secret", &self.secret.as_ref().map(|_| "set"))
             .field("catalog", &self.catalog)
             .field("schema", &self.schema)
+            .field("ca_file", &self.ca_file)
             .field("timeout", &self.timeout)
             .finish()
     }
@@ -79,14 +80,20 @@ fn loopback(origin: &str) -> bool {
 }
 
 impl Connection {
-    /// A connection to the engine at `url`: `http` or `https`, a host and
-    /// perhaps a port, and nothing else.
+    /// A connection to the engine at `url`: a scheme, a host and perhaps a
+    /// port, and nothing else. Presto and Druid are asked over `http` or
+    /// `https`; Doris over MySQL's protocol, written `mysql` or, encrypted,
+    /// `mysqls`.
     pub fn new(engine: Engine, url: &str, user: &str) -> Result<Self, ConfigError> {
         let bad = |what: &str| ConfigError(format!("the URL {what}"));
         let uri: ureq::http::Uri = url.parse().map_err(|_| bad("is not a URL"))?;
         let scheme = uri.scheme_str().ok_or_else(|| bad("has no scheme"))?;
-        if scheme != "http" && scheme != "https" {
-            return Err(bad("is not http or https"));
+        let schemes = match engine {
+            Engine::Presto | Engine::Druid => ["http", "https"],
+            Engine::Doris => ["mysql", "mysqls"],
+        };
+        if !schemes.contains(&scheme) {
+            return Err(bad(&format!("is not {} or {}", schemes[0], schemes[1])));
         }
         let authority = uri.authority().ok_or_else(|| bad("has no host"))?.as_str();
         if authority.contains('@') {
@@ -109,6 +116,7 @@ impl Connection {
             secret: None,
             catalog: None,
             schema: None,
+            ca_file: None,
             timeout: DEFAULT_TIMEOUT,
         })
     }
@@ -116,9 +124,11 @@ impl Connection {
     /// With the account's secret. It is sent to the engine with every
     /// request, so the connection has to be encrypted, or stay on this host.
     pub fn with_secret(mut self, secret: &str) -> Result<Self, ConfigError> {
-        if self.origin.starts_with("http://") && !loopback(&self.origin) {
+        let plain = self.origin.starts_with("http://") || self.origin.starts_with("mysql://");
+        if plain && !loopback(&self.origin) {
             return Err(ConfigError(
-                "a secret is sent only over https, or to this host".to_owned(),
+                "a secret is sent only over an encrypted connection (https, mysqls), or to this host"
+                    .to_owned(),
             ));
         }
         if secret.is_empty() {
@@ -136,6 +146,19 @@ impl Connection {
     pub fn with_schema(mut self, schema: &str) -> Self {
         self.schema = Some(schema.to_owned());
         self
+    }
+
+    /// With the certificates a `mysqls` connection trusts, in a PEM file,
+    /// in place of the public ones: for an engine whose certificate an
+    /// authority of one's own signed.
+    pub fn with_ca_file(mut self, path: &str) -> Result<Self, ConfigError> {
+        if !self.origin.starts_with("mysqls://") {
+            return Err(ConfigError(
+                "`ca_file` is for a `mysqls` connection".to_owned(),
+            ));
+        }
+        self.ca_file = Some(path.to_owned());
+        Ok(self)
     }
 
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
@@ -173,6 +196,10 @@ impl Connection {
         self.schema.as_deref()
     }
 
+    pub fn ca_file(&self) -> Option<&str> {
+        self.ca_file.as_deref()
+    }
+
     pub fn timeout(&self) -> Duration {
         self.timeout
     }
@@ -203,6 +230,7 @@ struct Source {
     secret_file: Option<String>,
     catalog: Option<String>,
     schema: Option<String>,
+    ca_file: Option<String>,
     timeout_seconds: Option<u64>,
 }
 
@@ -279,6 +307,9 @@ impl Connections {
             }
             if let Some(schema) = &source.schema {
                 connection = connection.with_schema(schema);
+            }
+            if let Some(path) = &source.ca_file {
+                connection = connection.with_ca_file(path).map_err(|error| at(error.0))?;
             }
             match source.timeout_seconds {
                 Some(0) => return Err(at("`timeout_seconds` is zero".to_owned())),

@@ -5,6 +5,7 @@
 //!
 //! ```sh
 //! PPCUBE_PRESTO_URL=http://127.0.0.1:8080 PPCUBE_DRUID_URL=http://127.0.0.1:8888 \
+//! PPCUBE_DORIS_URL=mysql://127.0.0.1:9030 \
 //!   cargo test -p pp-semantic-execute --test engines -- --ignored
 //! ```
 //!
@@ -150,4 +151,77 @@ fn druid_runs_what_the_kernel_compiled() {
         execute(&connection, &refused, 10).unwrap_err(),
         ExecuteError::Status(400)
     );
+}
+
+// scenario: P1-RUN-008
+#[test]
+#[ignore = "needs a running Doris; see the top of this file"]
+fn doris_runs_what_the_kernel_compiled() {
+    // Doris knows its accounts; a fresh one has `root`, without a secret.
+    let url = std::env::var("PPCUBE_DORIS_URL")
+        .unwrap_or_else(|_| panic!("PPCUBE_DORIS_URL names the URL of the engine to test on"));
+    let connection = Connection::new(Engine::Doris, &url, "root").unwrap();
+    // An account it does not know is refused by number and state.
+    let stranger = Connection::new(Engine::Doris, &url, "ppcube-stranger").unwrap();
+    assert_eq!(
+        execute(&stranger, &by_hand("SELECT 1", Vec::new()), 10).unwrap_err(),
+        ExecuteError::Engine {
+            name: Some("1045 28000".to_owned())
+        }
+    );
+    kernel_statement_runs(
+        &connection,
+        "information_schema.schemata",
+        "SCHEMA_NAME",
+        "CATALOG_NAME",
+    );
+
+    // Every kind of value arrives as what it is, through the prepared
+    // protocol: none of them is in the text of the statement.
+    let values = by_hand(
+        "SELECT count(*) AS c FROM information_schema.schemata WHERE ? = 'O''Neil' AND ? = 100 AND ? = 0.5 AND ? AND ? IS NULL",
+        vec![
+            Parameter::Text("O'Neil".to_owned()),
+            Parameter::Number(100.0),
+            Parameter::Number(0.5),
+            Parameter::Bool(true),
+            Parameter::Null,
+        ],
+    );
+    let rows = execute(&connection, &values, 10).unwrap();
+    assert_eq!(rows.columns, ["c"]);
+    assert!(number(&rows.rows[0][0]) >= 1.0);
+
+    // A time and an exact decimal come as text, a whole number as a number.
+    let typed = by_hand(
+        "SELECT CAST('2026-01-31 12:34:56' AS DATETIME) AS t, CAST('12.50' AS DECIMAL(10,2)) AS d, CAST(7 AS BIGINT) AS n, CAST(NULL AS VARCHAR) AS z",
+        Vec::new(),
+    );
+    let rows = execute(&connection, &typed, 10).unwrap();
+    assert_eq!(rows.columns, ["t", "d", "n", "z"]);
+    let row = &rows.rows[0];
+    assert!(
+        row[0].as_str().unwrap().starts_with("2026-01-31 12:34:56"),
+        "{row:?}"
+    );
+    assert_eq!(number(&row[1]), 12.5);
+    assert_eq!(row[2], 7);
+    assert!(row[3].is_null());
+
+    // A refusal is the protocol's number and state, never the message.
+    let refused = by_hand(
+        "SELECT no_such_column FROM information_schema.schemata",
+        Vec::new(),
+    );
+    match execute(&connection, &refused, 10).unwrap_err() {
+        ExecuteError::Engine { name: Some(name) } => {
+            assert!(
+                name.split(' ')
+                    .all(|part| part.chars().all(|c| c.is_ascii_alphanumeric())),
+                "{name}"
+            );
+            assert!(!name.contains("no_such_column"), "{name}");
+        }
+        other => panic!("{other:?}"),
+    }
 }

@@ -9,6 +9,7 @@
 //! engine wrote, a parameter's value or a credential.
 
 mod config;
+mod doris;
 mod druid;
 mod http;
 mod presto;
@@ -85,6 +86,6 @@ pub fn execute(
     match connection.engine() {
         Engine::Presto => presto::execute(connection, compiled, max_rows),
         Engine::Druid => druid::execute(connection, compiled, max_rows),
-        Engine::Doris => Err(ExecuteError::Unsupported("Doris".to_owned())),
+        Engine::Doris => doris::execute(connection, compiled, max_rows),
     }
 }
