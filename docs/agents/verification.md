@@ -20,8 +20,8 @@ daemon and the pinned Rust toolchain and provision their own fixtures.
 
 The Presto and Druid container tiers then run, on the same engine, the engine tests of
 the crates above the kernel that speak to an engine: `tests/engines.rs` of
-`pp-semantic-execute`, `pp-semantic-check` and `pp-semantic-compute` (P1-RUN-006,
-P1-CHK-006, P2-COMP-005). The list is `ENGINE_TESTS` in `scripts/engines/manifest.py`;
+`pp-semantic-execute`, `pp-semantic-check`, `pp-semantic-compute` and
+`pp-semantic-service` (P1-RUN-006, P1-CHK-006, P2-COMP-005, P2-SVC-007). The list is `ENGINE_TESTS` in `scripts/engines/manifest.py`;
 a crate that gains such tests is added there. `cargo test`
 ignores those tests, so these tiers are where they run; the evidence line states how
 many passed. A failure names the test and nothing it printed. Doris has no such tests

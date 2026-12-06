@@ -15,8 +15,8 @@ RELATION_KEY = 'cube_core'
 RELATIONS = ('refuses', 'differs')
 # The crates above the kernel that speak to an engine. Each has `tests/engines.rs`, whose
 # tests are ignored by `cargo test` and named after the engine they need.
-ENGINE_TESTS = ('pp-semantic-execute', 'pp-semantic-check', 'pp-semantic-compute')
-ENGINE_TEST_SCENARIOS = 'P1-RUN-006, P1-CHK-006, P2-COMP-005'
+ENGINE_TESTS = ('pp-semantic-execute', 'pp-semantic-check', 'pp-semantic-compute', 'pp-semantic-service')
+ENGINE_TEST_SCENARIOS = 'P1-RUN-006, P1-CHK-006, P2-COMP-005, P2-SVC-007'
 # The case whose fixture those tests read: the insurance tables of the semantic layer.
 ENGINE_TEST_FIXTURE = 'sl_paid_by_line'
 ENGINE_TEST_FAILURES = frozenset({
