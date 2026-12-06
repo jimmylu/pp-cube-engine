@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.18, public edition |
+| Version | 0.19, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -526,7 +526,7 @@ Two paths share assets, permissions and records: standard metric analysis by bus
 - Beyond this host the listener needs TLS and a token, as the compile service does. The token says a caller may ask; it does not say who asks, so there is no row-level scope yet.
 - The service adds no rule about metrics: what it returns is the library's answer, refusal or failure, as messages.
 
-Not built: available dimensions and dimension values; the execution basis by a number, which needs executions to be kept; the caller's identity and what follows from it; which version is in effect; a Python client (a Java client exists, in `clients/java`); metrics of the service itself; and Doris.
+Not built: available dimensions and dimension values; the execution basis by a number, which needs executions to be kept; the caller's identity and what follows from it; which version is in effect; a Python client (a Java client exists, in `clients/java`); and Doris. The service counts its calls by how they ended and is deployed from a manifest of its own (8.3).
 
 ### 7.3 Permissions
 
@@ -597,6 +597,8 @@ What a release is not yet: there is no change unit, no approval and no admission
 | Between them | The snapshot, and nothing else | |
 
 A failure of authoring or release does not affect queries on what is already released.
+
+**The data plane as built**: the metric service is deployed as replicas of its own, beside the compile service's, from the same image started with another command (`deploy/metric-service.yaml`). The two are separate deployments with separate secrets, and only the metric service is given a connection to an engine. Its replicas are stateless and read the repository read-only; a probe and a scraper ask a metrics endpoint that says how calls ended and nothing of any call. The account it asks engines with is one read-only account of the service, from its connection file: there is no asker's credential yet, which is the difference between this and the row above.
 
 ## 9 What exists, and the order of work
 

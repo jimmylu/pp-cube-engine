@@ -21,7 +21,15 @@ pp-semantic-metric = { path = "../pp-semantic-metric" }
 pp-semantic-release = { path = "../pp-semantic-release" }
 serde_json = "1"
 # The same gRPC stack, TLS provider and runtime as the compile service.
-tokio = { version = "1.54.1", default-features = false, features = ["sync", "rt", "net", "signal", "time", "macros"] }
+tokio = { version = "1.54.1", default-features = false, features = [
+  "sync",
+  "rt",
+  "net",
+  "signal",
+  "time",
+  "io-util",
+  "macros",
+] }
 tonic = { version = "0.14.9", features = ["tls-ring"] }
 tonic-prost = "0.14.9"
 prost = "0.14"
