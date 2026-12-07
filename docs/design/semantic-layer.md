@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.20, public edition |
+| Version | 0.21, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -60,7 +60,7 @@ flowchart TB
 
 Three rules:
 
-- **Projection is one way and can be rebuilt.** After a release succeeds, the layer pushes names, definition summaries, references, available dimensions and the snapshot digest. The context service switches its own generation only after it has checked what it received. The authoritative definitions stay here.
+- **Projection is one way and can be rebuilt.** After a release succeeds, the layer pushes names, definition summaries, references, available dimensions and the snapshot digest, taken from the released semantic assets and not from the Cube model (4.3). The context service switches its own generation only after it has checked what it received. The authoritative definitions stay here.
 - **A rule is implemented once.** Whatever depends on join cardinality, coverage or additivity (choosing an implementation, resolving the dimensions available to a query) is decided in this layer. The context service shows the projected result and does not compute it again.
 - **One way to write, more than one author.** Every write is a change unit submitted through the authoring interface. People and the authoring agent are both callers. Drafting with a model, wherever it is offered in a user interface, calls the authoring agent; the layer does not embed a second drafting service.
 
@@ -82,6 +82,7 @@ Inside it, a caller cannot change what a metric means: the time member is fixed 
 | 6 | A definition is text | It can be compared, reviewed and rolled back |
 | 7 | One definition, several engines | Business meaning does not change with storage |
 | 8 | What cannot be shown correct is refused | No answer is better than a wrong one |
+| 9 | One model is authored, the rest is generated | The semantic model is the authority. The Cube model and the binding file are made from it by a release, never edited and never read back |
 
 ## 3 Product structure
 
@@ -215,6 +216,13 @@ An unknown key is an error in tier 1, so a key of dbt's that this layer does not
 ### 4.3 Projection to the kernel's model
 
 At release, the data layer is projected to the Cube model the kernel compiles. The projection is deterministic and can be rebuilt.
+
+**Two models, one authority.** The semantic model is this layer's own: it is what people and agents write, what is validated, reviewed and governed, and it holds what an organisation needs and Cube has no place for, such as a grain to be proved, the dimension a field stands for, mandatory filters as rules, business metrics, profiles and baselines. The Cube model is what a release compiles it to, for one purpose: the kernel translates a query on it to SQL. With the binding file (4.4), which carries what a Cube model cannot, it is the generated half of a snapshot.
+
+- **It is made at release, not at run time.** A snapshot is immutable and recorded by digest; serving reads it and generates nothing.
+- **It is not written and not read back.** Nobody edits a Cube model, and nothing in it flows to a definition. A need the projection cannot meet is met by changing the semantic model or the projection.
+- **Nobody has to know it.** Those who define and those who ask work in the semantic model. The generated model can be read, to check or to investigate, and that is all.
+- **Whatever describes the definitions is derived from the semantic model.** Lineage, impact, and the content projected to the context service (1.3) are computed from the released semantic assets, as the Cube model is: they are its siblings, not derived from it. The Cube model has lost the business metric, the dimension and the baseline, and it places a technical metric below the view it was defined above, so a graph read from it would be neither complete nor the one that was authored. Since a dataset names its table and columns and a measure is an aggregate of one column, lineage reaches a column without parsing SQL. Which statement produced a number is a different question, answered by the basis of an execution.
 
 | Semantic asset | Cube model |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Prototype of the product
 
-A clickable prototype of [the product design](../product.md), version 0.3. Open `index.html` in a browser. There is no server and nothing to install.
+A clickable prototype of [the product design](../product.md). Open `index.html` in a browser. There is no server and nothing to install.
 
 Everything in it is made up: the people, the grants, the tables and their profiles, the metrics, and the few rows the numbers are computed from in the page. Nothing is sent anywhere, and what is changed is forgotten on reload. Its words are Chinese; the design document is in English with a Chinese translation.
 
