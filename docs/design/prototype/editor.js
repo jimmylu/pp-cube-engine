@@ -9,7 +9,7 @@ const pick = (key, path, value, options, field) => `<select onchange="A.set('${k
 function pv(draft, field) {
   const p = draft.prov[field];
   if (!p || p.by !== 'agent' || p.confirmed) return '';
-  return `<span class="pv">助手起草，待确认${me().agent ? '' : ` <button class="btn link" onclick="A.confirm('${draft.kind}/${draft.id}','${field}')">确认</button>`}</span>`;
+  return `<span class="pv">${p.model ? '助手' : '智能体'}起草，待确认${p.conf && p.conf !== '高' ? ' · 把握' + p.conf : ''}${me().agent ? '' : ` <button class="btn link" onclick="A.confirm('${draft.kind}/${draft.id}','${field}')">确认</button>`}</span>`;
 }
 const fieldRow = (name, html, draft, field) => `<div class="field"><label>${name}${draft ? pv(draft, field || name) : ''}</label>${html}</div>`;
 const detailsCode = (title, lines) => `<details class="fold"><summary>${title}</summary>${code(lines)}</details>`;
@@ -19,9 +19,10 @@ ROUTES.edit = function pageEdit(kind, id, mode = 'ui') {
   if (!KINDS[kind] || !EDITORS[kind] || !canEdit()) return ROUTES.catalog();
   if (!KINDS[kind].all()[id] && !S.drafts[kind + '/' + id]) return ROUTES.catalog(kind);
   const draft = draftOf(kind, id); const key = kind + '/' + id;
-  const issues = ISSUES[kind](draft.data);
+  const issues = issuesOf(kind, draft.data);
   const bad = issues.filter((i) => i.tier < 3 && !i.hint);
   const open = provSummary(draft).unconfirmed;
+  const easy = Object.values(draft.prov).filter((p) => p.by === 'agent' && !p.confirmed && sure(p)).length;
   const cu = changeOf(kind, id);
   const editor = mode === 'yaml' ? null : EDITORS[kind](draft);
   const base = `#/edit/${kind}/${id}`;
@@ -30,8 +31,9 @@ ROUTES.edit = function pageEdit(kind, id, mode = 'ui') {
     sub: `<span class="mono">${KINDS[kind].dir}/${draft.data.id || id}.yaml</span>`,
     actions: `<div class="seg"><a class="${mode === 'ui' ? 'on' : ''}" href="${base}/ui">界面</a><a class="${mode === 'yaml' ? 'on' : ''}" href="${base}/yaml">&lt;&gt; 文本</a></div>
       <button class="btn" id="save" ${bad.length ? 'disabled' : ''} onclick="A.toChange('${key}')">${cu ? '保存到 ' + cu.id : '放入变更'}</button>` })}
-    ${open ? note(`<b>${open} 项</b>内容由助手起草，还没有人确认。未确认的内容不能提交评审。${me().agent ? '' : ` <button class="btn ghost small" onclick="A.confirmAll('${key}')">全部确认</button>`}`, 'warn') : ''}
-    ${mode === 'yaml' ? `${code(TEXT[kind](draft.data))}<p class="hint">界面和文本是同一份定义的两种视图；被评审和发布的是文本。原型里文本只读。</p>`
+    ${open ? note(`<b>${open} 项</b>内容由助手起草，还没有人确认。未确认的内容不能提交评审。${open - easy ? `其中 ${open - easy} 项把握不高，要逐个确认。` : ''}${me().agent || !easy ? '' : ` <button class="btn ghost small" onclick="A.confirmAll('${key}')">确认把握高的（${easy}）</button>`}`, 'warn') : ''}
+    ${mode === 'yaml' ? `<textarea class="text" id="text" rows="${Math.max(12, TEXT[kind](draft.data).length + (draft.data.unknown || []).length + 2)}" spellcheck="false" onchange="A.textSet('${key}',this.value)">${esc([...TEXT[kind](draft.data), ...(draft.data.unknown || []).map((k) => k + ': …')].join('\n'))}</textarea>
+      <p class="hint">界面和文本是同一份定义的两种视图；被评审和发布的是文本。改这里，界面随之变。原型只读取顶层一行一值的键，列表和嵌套的部分在界面里改。</p>`
     : `<div class="split"><div>${editor.form}</div><aside>${editor.side || ''}</aside></div>`}
     <section class="problems"><div class="panel-h"><b>问题</b><span class="muted">${bad.length ? `${bad.length} 处挡着保存` : '第 1、2 层通过'}${issues.length - bad.length ? ` · ${issues.length - bad.length} 条提示` : ''}</span></div>
       ${issues.length ? `<table>${issues.map((i) => `<tr><td class="tier">${i.hint ? tag('提示') : tag('第 ' + i.tier + ' 层', i.tier < 3 ? 'red' : 'amber')}</td><td class="pf">${esc(i.field)}</td><td>${esc(i.text)}</td><td class="num">${canAssist() && i.tier < 3 && !i.hint ? `<button class="btn link" onclick="A.asstAsk('/修复')">修复</button>` : ''}</td></tr>`).join('')}</table>` : ''}</section>`, `编辑 ${id}`);
@@ -133,6 +135,7 @@ EDITORS.metric = (draft) => {
     form: panel('字典条目', `<div class="grid2">${fieldRow('显示名', input(key, 'name', d.name, '名称'), draft, '名称')}${fieldRow('名称（发布后不能改）', input(key, 'id', d.id, 'id', draft.isNew ? '' : 'disabled'))}</div>
       ${fieldRow('定义', area('definition', '定义'), draft)}${fieldRow('文字公式', area('formula', '文字公式', 2), draft)}
       <div class="grid2">${fieldRow('单位', input(key, 'unit', d.unit, '单位'), draft)}${fieldRow('负责人', input(key, 'owner', d.owner, '负责人'), draft)}</div>
+      <label class="inline"><input type="checkbox" id="restricted" ${d.restricted ? 'checked' : ''} onchange="A.set('${key}','restricted',this.checked,'可见性')">受限：没有被授予的人看不到它的名称和定义${pv(draft, '可见性')}</label>
       <p class="hint">只有文字，没有表和 SQL。它怎么算出来，是技术指标的事。</p>`),
     side: panel('实现', impls.map((i) => `<div>${assetLink('tech', i.id)} <span class="muted">${ROLE[i.role]}</span></div>`).join('') || '<span class="muted">还没有技术指标实现它。</span>'),
   };
@@ -201,7 +204,7 @@ Object.assign(A, {
   genFields(key) { const d = S.drafts[key].data; S.gen[key + '#fields'] = Object.fromEntries(d.fields.filter((f) => !f.desc).map((f) => [f.name, describeField(d, f)])); route(); },
   genFieldTake(key, name, yes) {
     const draft = S.drafts[key]; const sugg = S.gen[key + '#fields'];
-    if (yes) { draft.data.fields.find((f) => f.name === name).desc = sugg[name]; draft.prov['字段 ' + name] = { by: 'agent', confirmed: me().name }; }
+    if (yes) { draft.data.fields.find((f) => f.name === name).desc = sugg[name]; draft.prov['字段 ' + name] = byAssistant({ confirmed: me().name }); }
     delete sugg[name]; route();
   },
   /** A dataset starts from a table. With the assistant, the columns that can be fields are taken first. */
@@ -226,7 +229,38 @@ Object.assign(A, {
     location.hash = `#/edit/${kind}/${id}`;
   },
   confirm(key, field) { S.drafts[key].prov[field].confirmed = me().name; route(); },
-  confirmAll(key) { Object.values(S.drafts[key].prov).forEach((p) => { if (p.by === 'agent' && !p.confirmed) p.confirmed = me().name; }); route(); },
+  /** Confirms together what the assistant was sure of. What it was less sure of is left, to be read one by one. */
+  confirmAll(key) {
+    const open = Object.values(S.drafts[key].prov).filter((p) => p.by === 'agent' && !p.confirmed);
+    open.filter(sure).forEach((p) => { p.confirmed = me().name; });
+    const left = open.filter((p) => !p.confirmed).length;
+    toast(left ? `已确认 ${open.length - left} 项；还有 ${left} 项把握不高，要逐个确认` : `已确认 ${open.length} 项`); route();
+  },
+  /** The text of an asset, edited: what changed goes into the draft, and the form follows. */
+  textSet(key, text) {
+    const draft = S.drafts[key];
+    const changed = applyText(draft.kind, draft.data, text);
+    if (changed) wrote(draft, '文本');
+    toast(draft.data.unknown ? `文本里有契约不认识的键：${draft.data.unknown.join('、')}` : changed ? `已从文本更新 ${changed} 处` : '没有可读取的改动'); route();
+  },
+  /** A whole text pasted or uploaded becomes a draft of its kind. */
+  importDialog(kind) {
+    document.getElementById('drawer').innerHTML = `<div class="veil" onclick="A.closeDrawer()"></div><div class="drawer"><div class="drawer-h"><b>导入${KINDS[kind].name}的文本</b><button class="x" onclick="A.closeDrawer()">${icon('x')}</button></div><div class="drawer-b">
+      <p class="hint">粘贴一份资产文件的内容。它成为一份草稿，照常校验，照常经变更单元发布。</p>
+      <div class="field"><textarea class="text" id="import-text" rows="12" spellcheck="false">id: reopened_claims\nname: 重开赔案数\ndefinition: 在一段时期内，结案后又被重新打开的赔案件数。\nformula: 重开赔案数 = 时期内重开的赔案件数\nunit: 件\nowner: ${me().name}</textarea></div>
+      <button class="btn" onclick="A.importText('${kind}')">成为草稿</button></div></div>`;
+  },
+  importText(kind) {
+    const text = document.getElementById('import-text').value;
+    const id = (/^id:\s*(\S+)/m.exec(text) || [])[1];
+    if (!id || !ID_RE.test(id)) return toast('文本里要有一个合法的 id');
+    if (KINDS[kind].all()[id] || S.drafts[kind + '/' + id]) return toast(`${id} 已经存在`);
+    A.newAsset(kind); const made = { dimension: 'new_dimension', view: 'new_view', baseline: 'new_baseline', metric: 'new_metric', tech: 'm_new' }[kind];
+    const draft = S.drafts[kind + '/' + made]; delete S.drafts[kind + '/' + made];
+    Object.assign(draft, { id }); draft.data.id = id; S.drafts[kind + '/' + id] = draft;
+    applyText(kind, draft.data, text); wrote(draft, '文本');
+    A.closeDrawer(); location.hash = `#/edit/${kind}/${id}`; route();
+  },
   toChange(key) {
     const draft = S.drafts[key]; const [kind, id] = key.split('/');
     let cu = changeOf(kind, id);

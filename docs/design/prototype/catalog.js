@@ -74,7 +74,7 @@ function pageKind(kind) {
   const k = KINDS[kind];
   const more = { dimension: (a) => a.master || Object.values(a.values).join('、'), dataset: (a) => `<span class="mono">${a.table}</span>`, view: (a) => `根 <span class="mono">${a.root}</span>`, metric: (a) => esc(a.definition), tech: (a) => `${(METRICS[a.metric] || { name: a.metric }).name} · ${ROLE[a.role]} · <span class="mono">${a.view}</span>`, baseline: (a) => `${(METRICS[a.metric] || { name: a.metric }).name} · ${a.rows.length} 行` }[kind];
   const state = (a) => (kind === 'metric' ? (!KINDS.metric.all()[a.id] ? tag('未发布', 'amber') : implsOf(a.id).length ? tag('可询问', 'green') : tag('没有实现', 'amber')) : liveTag(a));
-  catalogPage(kind, `${head({ path: crumb(['目录', '#/catalog'], k.name), title: k.name, actions: canEdit() ? `<button class="btn" onclick="A.newAsset('${kind}')">新建${k.name}</button>` : '' })}
+  catalogPage(kind, `${head({ path: crumb(['目录', '#/catalog'], k.name), title: k.name, actions: canEdit() ? `${kind === 'dataset' ? '' : `<button class="btn ghost" onclick="A.importDialog('${kind}')">导入文本</button>`}<button class="btn" onclick="A.newAsset('${kind}')">新建${k.name}</button>` : '' })}
     <table><tr><th>名称</th><th>显示名</th><th></th><th>状态</th><th>草稿</th></tr>
     ${allOf(kind).map((a) => { const cu = changeOf(kind, a.id); return `<tr><td>${assetLink(kind, a.id)}</td><td>${esc(a.name || '')}</td><td class="muted">${more(a)}</td><td>${state(a)}</td><td>${S.drafts[kind + '/' + a.id] ? (cu ? `<a href="#/change/${cu.id}/overview">${cu.id}</a>` : '有') : ''}</td></tr>`; }).join('')}</table>`, k.name);
 }
@@ -145,7 +145,7 @@ function overviewOf(kind, d) {
   }
   if (kind === 'metric') {
     const impls = Object.values(IMPLS).filter((i) => i.metric === d.id);
-    return `${kv([['定义', esc(d.definition)], ['文字公式', esc(d.formula)], ['单位', `${esc(d.unit)}，保留 ${d.precision || 0} 位小数`], ['同义词', (d.synonyms || []).map((s) => tag(esc(s))).join(' ') || '—']])}
+    return `${kv([['定义', esc(d.definition)], ['文字公式', esc(d.formula)], ['单位', `${esc(d.unit)}，保留 ${d.precision || 0} 位小数`], ['同义词', (d.synonyms || []).map((s) => tag(esc(s))).join(' ') || '—'], ['可见性', d.restricted ? `${tag('受限', 'amber')} 没有被授予的人看不到它的名称和定义` : '业务线成员可见名称和定义']])}
       <h2>实现 <small>${impls.length}</small></h2>${impls.length ? `<table><tr><th>技术指标</th><th>角色</th><th>视图</th><th>新鲜度</th><th>精确性</th><th>状态</th></tr>${impls.map((i) => `<tr><td>${assetLink('tech', i.id)}</td><td>${ROLE[i.role]}</td><td>${assetLink('view', i.view)}</td><td>${FRESH[i.freshness]}</td><td>${i.exactness === 'exact' ? '精确' : '近似'}</td><td>${liveTag(i)}</td></tr>`).join('')}</table>` : empty('还没有实现。没有实现的业务指标可以发布进字典，但不能被询问。')}`;
   }
   if (kind === 'tech') {

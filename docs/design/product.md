@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.4, public edition |
+| Version | 0.5, public edition |
 | Date | 2026-12-07 |
 | Status | A design for iteration. Nothing of the front end is built. What the pages need behind them, and whether it exists, is in chapter 12. A clickable prototype with made-up data accompanies it (chapter 14) and covers every page described here |
 | Scope | The product people use: finding and asking metrics; a catalog in which datasets, analysis views and metrics are modeled; an assistant beside the work; review and release; deciding who may see what |
@@ -12,7 +12,7 @@ Until now the project was libraries, two services and command lines. This docume
 
 **What changed in 0.3**, after the owner's review of 0.2 on 2026-12-07. The review found that the pages did not read as a product in which AI is native, and that they looked made by one: display type, seals, cards, and a mark of the agent on everything. The product is planned again with a data platform's workspace, Databricks', as the reference (3.4): a sidebar, a search, a catalog with one page for each object, one editor with a form and its text, and an assistant docked beside the work that proposes changes as differences. The look is plain. And one decision narrows the assistant: it works on the authoring side only, and a number is never asked in words.
 
-0.4 states, in 5.6 and 5.7, which of the two models a person works in and which one lineage is read from.
+0.5 records the owner's decisions on the nine questions that were open (chapter 15) and writes each where it belongs. 0.4 stated, in 5.6 and 5.7, which of the two models a person works in and which one lineage is read from.
 
 0.2, a day earlier, had added the whole process from modeling to publishing for datasets and analysis views, people and agents defining things together, and the pages 0.1 left out. All of that stays; where it sits and how it looks is what changed.
 
@@ -136,7 +136,7 @@ What is this product's own stays: change units and review, admission, release an
 
 ### 4.1 Metrics
 
-Business metrics of the release in effect, as a table: name, definition, unit, owner, how many implementations, the dimensions it can be asked by, and the person's own scope. A metric that is not granted to the person is listed apart with its name and definition and a button to **ask for access**; nothing of its data is shown, and it cannot be opened.
+Business metrics of the release in effect, as a table: name, definition, unit, owner, how many implementations, the dimensions it can be asked by, and the person's own scope. A metric that is not granted to the person is listed apart with its name and definition and a button to **ask for access**; nothing of its data is shown, and it cannot be opened. "The person" here is a member of the business line: someone with a role or a grant in it. A metric marked **restricted** (6.1) is not listed for those it is not granted to, and a search does not find it: its name alone would tell.
 
 ### 4.2 Metric page
 
@@ -186,6 +186,8 @@ Every object has one page with the same header and the same tabs, of which a kin
 | History | The versions it is in and the change units that touched it |
 
 **Edit** opens the editor of the object. An editor is one page for every kind: the form, a switch to its text, the findings of validation as a list of problems at the foot, and one button that saves the draft into a change unit.
+
+The text can be edited as well as read, and the form follows it; a key the contract does not have is a finding of the first tier, since neither view may say what the other cannot. This comes in two steps: first the form is edited, the text is read, and a whole text can be pasted or uploaded to become a draft; then the text is edited in place, checked as it is typed.
 
 ### 5.2 Data sources and tables
 
@@ -268,7 +270,7 @@ table ─▶ dataset ─▶ analysis view ─▶ technical metric
 
 ### 6.1 Business metric
 
-A dictionary entry, in words: name, definition, formula in words, unit, precision, owner, synonyms. No table and no SQL. Entries that look alike are shown as a hint among the problems. Beside the form: its implementations. A business metric without an implementation can be released into the dictionary and cannot be asked.
+A dictionary entry, in words: name, definition, formula in words, unit, precision, owner, synonyms. No table and no SQL. Entries that look alike are shown as a hint among the problems. Beside the form: its implementations. A business metric without an implementation can be released into the dictionary and cannot be asked. An entry can be marked **restricted**: then those it is not granted to do not see even its name and definition (4.1). The mark is part of the entry and changes through a change unit.
 
 ### 6.2 Technical metric
 
@@ -312,7 +314,8 @@ Every field of a draft keeps who last wrote it: a person, or the assistant, or a
 - A difference a person **accepts** in the panel is the assistant's, confirmed by that person: they read it to accept it.
 - What the assistant or an agent wrote without anyone reading it, as when it drafts a whole change, is marked **drafted, to be confirmed**, in the editor beside the field and nowhere else; confirmed, the mark is gone.
 - A change unit cannot be submitted while something is unconfirmed, or a question is unanswered.
-- The change unit has a tab **Who wrote**: every changed field, its author, who confirmed, and the evidence. The reviewer reads the same.
+- Confirming follows how sure the assistant was. What it was sure of can be confirmed together, on a page that lists each field with its evidence. What it was less sure of, and a field with a question still open, is confirmed one by one. Either way each field records who confirmed it and when.
+- The change unit has a tab **Who wrote**: every changed field, its author and for the assistant the model and its version, how sure it was, who confirmed, and the evidence. The reviewer reads the same.
 
 ### 7.3 The assistant drafts a whole change
 
@@ -336,6 +339,8 @@ It ends in a change unit in draft, with every field marked to be confirmed and i
 | Not on the list | **Approve, release, put into effect, grant.** They are not refused: they are not there |
 | Not its work | **Answer a number.** It reads released assets and structure, and is granted no data |
 
+**The model is the deployer's.** The product defines what it needs of a model, messages and calls of tools, and names none; whoever deploys it connects a model they are allowed to use, one of their own included, and changing it changes nothing of the product. The assistant is a service of its own on the authoring side, apart from the metric service, and holds no credential to query an engine. What goes to the model is the structure and profile of tables, released definitions, and documents a person attached; **no row of data** goes to it. Each draft records the model and its version. Where no model is configured there is no assistant, and the rest of the product is as it is.
+
 An agent outside the product signs in as an actor of its own. The product shows it what it can do by what is there: Catalog and Changes without the buttons that approve, no Releases or Access, and no assistant, since it is one.
 
 ### 7.5 In place, and from operation
@@ -352,7 +357,7 @@ A reviewer sees, before anything else, how the change unit was written, how many
 
 ### 8.1 The change unit
 
-The only way to change what is defined. It holds every asset one modification touches.
+The only way to change what is defined. It holds every asset one modification touches. Drafts, change units, their comments and the record of who approved are working state, kept in a database; the asset repository stays the authority for what is released, and a release writes the assets of its change units there as files. A change unit can be exported as its asset files and brought back, so a command line, a script or an agent can work on it as on any files.
 
 ```text
 Draft ──validate──▶ Validated ──submit──▶ In review ──approve──▶ Approved ──release──▶ Released
@@ -399,7 +404,7 @@ The next release is the approved change units of a line. Before it can be made, 
 
 - A release makes a version. It does not change what is in effect.
 - **Putting a version into effect** is its own step, with its own confirmation; **rolling back** is putting an earlier version into effect. Nothing is deleted. Both are in the audit.
-- **The record of a release**: who released and when; its change units; the data check report; the digests of the model and the binding file; every asset by its digest, and which are new in this version; a link to what it generated.
+- **The record of a release**: who released and when; its change units and who approved each, written into the record so that the repository alone says who approved what; the data check report; the digests of the model and the binding file; every asset by its digest, and which are new in this version; a link to what it generated.
 
 ## 10 Identity and access
 
@@ -440,10 +445,11 @@ Grant
   by:       the domain owner, with a reason
 ```
 
-- A scope is stated by dimensions and their values, never by a table or a column. It then holds for every implementation and every engine.
+- A scope is stated by dimensions and their values, never by a table or a column. It then holds for every implementation and every engine. It is not stated by time: a window that moves makes an answer depend on when it is asked, and one that cuts into an accumulated period gives a wrong number.
 - Several grants of one person add up by metric. For one metric, the scopes of several grants are alternatives: rows any of them allows. Within one grant, the conditions on several dimensions all hold.
 - An explicit denial wins over any grant. A grant ends on its date; grants about to end are on the domain owner's Home.
-- A grant takes effect when recorded; revoking is immediate. Both are in the audit with who and why.
+- A grant is one domain owner's act, held by the audit and by its date. It needs a second domain owner in three cases: a grant to oneself or to one's own group; the right of a service account to act for groups (10.7); and every grant of a business line that has asked for it. Until the second approves, such a grant is not in effect.
+- A grant takes effect when recorded, or when the second approves; revoking is one person's act and immediate. All are in the audit with who and why.
 
 ### 10.4 How a scope reaches a number
 
@@ -496,9 +502,9 @@ Reports of data checks are under Governance, by change unit and by version, sinc
 | Generated model | The projection of a catalogue to a Cube model and a binding file | Exists as a library and in every release; not offered for a draft |
 | Lineage and impact | What refers to what, across kinds | The catalogue resolves references; impact is not computed |
 | Data checks from the product | The checks run on request for a draft, their report kept | Exist as a command on asset files; not offered as a service |
-| The assistant | The authoring tools as an interface the assistant and agents call; a model behind the assistant, on the authoring side only; proposals with evidence | Not built. The validator, the dry run and reconciliation that the tools wrap exist |
+| The assistant | The authoring tools as an interface the assistant and agents call; a model the deployer configures, on the authoring side only; proposals with evidence | Not built. The validator, the dry run and reconciliation that the tools wrap exist |
 | Who wrote | The author of each field of a draft; confirmation | Not built |
-| Change units, review | Change units with states, comments and a record | Not built |
+| Change units, review | Change units with states, comments and a record, in a database; export and import as asset files | Not built |
 | Admission, release | A release from approved change units; the check report required | The release and its gate exist as a command, on asset files. Admission as a list does not |
 | In effect, roll back | A version in effect for a line; switching | Not built |
 | Access | Users and groups from the provider; grants; requests; service accounts; audit | Not built |
@@ -532,15 +538,24 @@ The building can be spread. These parts depend on each other only where the tabl
 | Execution records | Identity | Query history, basis later, Operations |
 | Authoring tools for the assistant and agents; provenance; the assistant's panel | Authoring service | Chapter 7 |
 
+**Choices of implementation**, decided with the questions of chapter 15:
+
+| Choice | Is |
+| --- | --- |
+| Language | The product speaks Chinese first. Its words are kept apart from its code from the first day, and English is second. What people write in assets is in the language they wrote it in |
+| Front end | React and TypeScript, built with Vite, with Ant Design for tables, forms and trees, a graph library for lineage and a code editor for text; restyled to the plain look of the prototype |
+| Where it lives | In this repository, under `web/`, beside the design, the prototype and the contracts it follows |
+| How it calls | Through a gateway, in JSON. The metric service keeps its gRPC interface |
+
 ## 14 The prototype
 
 `docs/design/prototype/index.html`, opened in a browser, with no server and made-up data. It is for deciding how pages read and flow, not a start of the front end's code.
 
 - It has every page of chapters 3 to 11, in the frame of 3.1 and in the plain look of principle 12.
-- A switch at the top signs in as one of six people, or as an agent outside the product, so that roles, grants and row scope can be seen to change what each sees.
+- A switch at the top signs in as one of seven people, or as an agent outside the product, so that roles, grants and row scope can be seen to change what each sees.
 - Numbers are computed in the page from a few made-up rows, so a scope, a grant or a version put into effect visibly changes them. Problems, effective definitions, differences and generated cubes and views are computed from what is in the editors.
 - There is no model behind it: what the assistant says is written beforehand or put together from the assets, and the panel says so.
-- In it the text of an asset is read-only; the form is where it is edited.
+- In it the text of an asset can be edited where a key holds one line; lists and nested keys are edited in the form.
 - What it shows that is not built is everything; chapter 12 says what stands behind each page today.
 
 ## 15 Decisions and open questions
@@ -564,16 +579,18 @@ Decided by the owner on 2026-12-07, after reviewing 0.2:
 | 8 | The pages are plain: AI is a capability inside the work, and nothing looks made for show |
 | 9 | Conversation and the assistant are for the authoring side only. A number is asked by a structured query, never in words; serving calls no generative model |
 
-Open:
+Decided by the owner on 2026-12-07, on the nine questions that were open:
 
-| # | Question |
+| # | Decision |
 | --- | --- |
-| 1 | Where drafts and change units are kept: as files beside the assets in the repository, or in a database with the repository as the authority for what is released |
-| 2 | Whether a grant needs a second person, as a change to a definition does |
-| 3 | Whether a scope may also be stated on a time dimension ("the last two years only") |
-| 4 | A metric that is not granted is listed with its name and definition and can be asked for. To confirm: whether a name and a definition may be shown to everyone of a business line |
-| 5 | Whether confirming what the assistant drafted without being read is one act for a whole asset or has to be field by field |
-| 6 | Which languages the product speaks first |
-| 7 | The front end's own technology; nothing in this design depends on it |
-| 8 | Whether the text of an asset can be edited in the product, with the form following it, or stays the form's other view |
-| 9 | Which model stands behind the assistant, and where it runs. Nothing on the serving side depends on it |
+| 10 | Drafts and change units are kept in a database; the repository is the authority for what is released. A change unit can be exported and imported as asset files, and who approved is written into the record of a release |
+| 11 | A grant is one domain owner's act. A second is needed for a grant to oneself or one's own group, for a service account's right to act for groups, and where a business line asks for it. Revoking is always one person's |
+| 12 | A scope is not stated by time |
+| 13 | A metric that is not granted is listed with its name and definition for members of the business line, unless it is marked restricted |
+| 14 | What the assistant was sure of can be confirmed together; what it was less sure of, or left a question on, is confirmed field by field |
+| 15 | Chinese first, with the product's words kept apart from its code; English second |
+| 16 | React, TypeScript, Vite and Ant Design, in this repository under `web/`, calling through a gateway in JSON |
+| 17 | The text of an asset can be edited and the form follows, in two steps: first read-only with import, then edited in place |
+| 18 | The model behind the assistant is replaceable and configured by the deployer. The assistant is a service of its own on the authoring side; no row of data goes to the model; each draft records the model and its version |
+
+Open: nothing at this version. What building raises is added here.

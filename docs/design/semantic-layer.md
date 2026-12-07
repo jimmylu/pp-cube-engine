@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.21, public edition |
+| Version | 0.22, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -571,7 +571,7 @@ One Rust workspace. Existing crates are kept as they are; new crates depend on e
 | Store | Holds | Authority |
 | --- | --- | --- |
 | Asset repository (object storage) | Asset files and release snapshots (definitions, Cube model, binding file), immutable by version | **Authoritative** |
-| Index database | Indexes, drafts, change units, approval and release records, other information about assets | Derived or working state |
+| Index database | Indexes, drafts, change units with their comments, approval and release records, other information about assets. A change unit can be exported and imported as asset files; who approved is also written into the record of a release, in the repository | Derived or working state |
 | Execution records (append-only) | The basis of every execution | Authoritative for what was executed |
 
 As built, a business line holds three things side by side in the repository:
@@ -656,12 +656,13 @@ Decided by the owner on 2026-12-05 and 2026-12-06:
 | 15 | A request to the metric service names the business line and the version. A pointer to the version in effect, switching and rollback are a later change |
 | 16 | Execution on Doris waits. Doris 2.1.8 answers a prepare with a packet two bytes short of MySQL's protocol, which the maintained clients in Rust do not read, and it has no prepared statements in SQL |
 | 17 | Replaces part of 1.2 as first written. A person is authenticated outside the layer; what a person may do is decided inside it: roles, the metrics a person may ask and their row-level scope are granted in the product, by domain owners, with a record. The product is designed in [Product design](product.md) |
+| 18 | Drafts and change units are working state, kept in the index database, as 8.2 assumed. The asset repository is the authority for what is released; a change unit can be exported and imported as asset files, and the record of a release says who approved each change unit |
 
 ## 11 Open
 
 | # | Question |
 | --- | --- |
-| 1 | Whether drafts and change units also live in object storage, or in the index database as this document assumes |
+| 1 | Decided on 2026-12-07 (decision 18): drafts and change units live in the index database |
 | 2 | The cost of moving the upstream pin, which has not moved since the kernel was built; see the kernel design, 6.9 and 6.10 |
 | 3 | Who owns each of the two contracts: the kernel's Cube contract and the semantic meta-model |
 | 4 | How the interfaces for authoring and release, which are not built, sit beside the two services there are. Serving is decided: a service of its own (decision 14) |

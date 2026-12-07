@@ -43,7 +43,9 @@ ROUTES.recents = function pageRecents() {
 ROUTES.settings = function pageSettings() {
   page('catalog', `${head({ title: '助手的说明', sub: '起草时助手会遵守的约定。业务线的说明对所有人生效，个人的只对自己。' })}
     <div class="grid2">${panel('业务线：property / claims', '<textarea rows="7" disabled>金额类度量命名为 paid、incurred、reserved，不带单位后缀。\n字段名与已发布数据集里代表同一维度的字段保持一致。\n流式数据集必须有强制过滤排除冲正事件，除非业务负责人另有说明。\n备选实现必须写偏差说明。</textarea><p class="hint">由业务负责人和数据工程师维护，经变更单元修改。</p>')}
-      ${panel('个人', '<textarea rows="7" placeholder="例如：描述用一句话，不超过 40 字。"></textarea><p class="hint">只影响你自己的会话。</p>')}</div>`, '助手的说明');
+      ${panel('个人', '<textarea rows="7" placeholder="例如：描述用一句话，不超过 40 字。"></textarea><p class="hint">只影响你自己的会话。</p>')}</div>
+    <h2>模型</h2>${kv([['端点', '由部署方配置'], ['模型', `<span class="mono" id="model">${S.model.name} ${S.model.version}</span>`], ['发给模型的', '表的结构和画像、已发布的定义、你附上的文档'], ['不发给模型的', '任何一行数据'], ['记录', '每次起草所用的模型和版本，写进“谁写的”']])}
+    <p class="hint">助手是编写侧的一个独立服务，不持有引擎的查询凭据。没有配置模型时助手不可用，其余照常。</p>`, '助手的说明');
 };
 
 // ---------------------------------------------------------------- change units
@@ -60,7 +62,7 @@ ROUTES.change = function pageChange(id, tab = 'overview') {
   const mine = cu.by === S.user || (me().agent && cu.origin !== 'person');
   const drafts = draftsOf(cu);
   const block = blockers(cu);
-  const actions = [];
+  const actions = [`<button class="btn ghost" onclick="A.exportChange('${id}')">导出为文件</button>`];
   if ((has('engineer') || has('agent')) && needsData(cu) && !cu.checks && cu.state !== 'released') actions.push(`<button class="btn ghost" onclick="A.runChecks('${id}')">运行数据检查</button>`);
   if (mine && cu.state === 'draft') actions.push(`<button class="btn" id="validate" ${block.length ? 'disabled' : ''} onclick="A.validate('${id}')">校验</button>`);
   if (mine && cu.state === 'validated') actions.push(`<button class="btn" onclick="A.move('${id}','review','${me().agent ? '提出变更' : '提交评审'}')">${me().agent ? '提出变更' : '提交评审'}</button>`);
@@ -85,9 +87,10 @@ ROUTES.change = function pageChange(id, tab = 'overview') {
       return `${file}<div class="diff">${lines.join('')}</div>`;
     }).join('');
   } else if (tab === 'who') {
-    const cell = (d, field, p) => (p.by !== 'agent' ? esc(p.by) : p.confirmed ? `助手起草 · ${p.confirmed} 已确认` : `${tag('助手起草，待确认', 'amber')}${me().agent ? '' : ` <button class="btn link" onclick="A.confirm('${d.kind}/${d.id}','${field}')">确认</button>`}`);
-    body = drafts.map((d) => { const open = provSummary(d).unconfirmed; return `<h2>${assetLink(d.kind, d.id)}${open && !me().agent ? ` <button class="btn ghost small" onclick="A.confirmAll('${d.kind}/${d.id}')">全部确认（${open}）</button>` : ''}</h2><table class="written"><tr><th>内容</th><th>谁写的</th><th>依据</th></tr>
-      ${Object.entries(d.prov).map(([field, p]) => { const s = (AGENT[d.kind].suggestions.find((x) => x.field === field) || {}); return `<tr><td>${esc(field)}</td><td class="by">${cell(d, field, p)}</td><td class="muted wrap">${p.by === 'agent' ? esc(s.why || '见助手的运行记录') : ''}</td></tr>`; }).join('') || '<tr><td colspan="3" class="muted">没有改动的内容。</td></tr>'}</table>`; }).join('') + '<p class="hint">评审人看到的是同一份。</p>';
+    const who = (p) => (p.model ? `助手 <span class="muted">${p.model}</span>` : '外部智能体');
+    const cell = (d, field, p) => (p.by !== 'agent' ? esc(p.by) : p.confirmed ? `${who(p)} 起草 · ${p.confirmed} 已确认` : `${who(p)} ${tag('待确认', 'amber')}${me().agent ? '' : ` <button class="btn link" onclick="A.confirm('${d.kind}/${d.id}','${field}')">确认</button>`}`);
+    body = drafts.map((d) => { const easy = Object.values(d.prov).filter((p) => p.by === 'agent' && !p.confirmed && sure(p)).length; return `<h2>${assetLink(d.kind, d.id)}${easy && !me().agent ? ` <button class="btn ghost small" onclick="A.confirmAll('${d.kind}/${d.id}')">确认把握高的（${easy}）</button>` : ''}</h2><table class="written"><tr><th>内容</th><th>谁写的</th><th>把握</th><th>依据</th></tr>
+      ${Object.entries(d.prov).map(([field, p]) => { const sg = (AGENT[d.kind].suggestions.find((x) => x.field === field) || {}); return `<tr><td>${esc(field)}</td><td class="by">${cell(d, field, p)}</td><td class="conf">${p.by === 'agent' ? (p.conf ? (sure(p) ? p.conf : tag(p.conf, 'amber')) : '—') : ''}</td><td class="muted wrap">${p.by === 'agent' ? esc(sg.why || (p.model ? '见助手的运行记录' : '经编写接口写入')) : ''}</td></tr>`; }).join('') || '<tr><td colspan="4" class="muted">没有改动的内容。</td></tr>'}</table>`; }).join('') + '<p class="hint">把握高的可以一起确认；把握不高的要逐个确认。评审人看到的是同一份。</p>';
   } else if (tab === 'impact') {
     const metrics = [...new Set(cu.assets.flatMap((a) => (a.kind === 'metric' ? [a.id] : a.kind === 'tech' ? [assetNow('tech', a.id).metric] : a.kind === 'view' ? Object.values(IMPLS).filter((i) => i.view === a.id).map((i) => i.metric) : a.kind === 'dataset' ? Object.values(IMPLS).filter((i) => (viewNow(i.view) || { paths: [] }).paths.some((p) => p.path.includes(a.id))).map((i) => i.metric) : [])))];
     const groups = [...new Set(S.grants.filter((g) => metrics.some((m) => g.metrics === '*' || g.metrics.includes(m))).map((g) => g.to))];
@@ -140,7 +143,7 @@ ROUTES.release = function pageRelease(v) {
   page('releases', `${head({ path: crumb(['发布', '#/releases'], v), title: `版本 ${v}`, tags: v === S.effective ? tag('生效中', 'green') : '', sub: '发布记录', actions: '<a class="btn ghost" href="#/catalog/model">生成的模型</a>' })}
     <div class="split"><div><h2>资产 <small>${assets.length}，其中 <span id="new-assets">${assets.filter((x) => x.isNew).length}</span> 个在这个版本新增</small></h2>
       <table><tr><th>资产</th><th>种类</th><th>摘要</th><th></th></tr>${assets.map(({ kind, a, isNew }) => `<tr><td>${assetLink(kind, a.id)}</td><td>${KINDS[kind].name}</td><td class="mono muted">sha256:${hash12(v + kind + a.id)}…</td><td>${isNew ? tag('新增', 'blue') : ''}</td></tr>`).join('')}</table></div>
-      <aside>${panel('关于', kv([['发布', `${version.at} · ${version.by}`], ['变更', `<span class="mono">${version.cu || '—'}</span>`], ['数据检查', version.checks], ['模型摘要', `<span class="mono">sha256:${hash12(v + 'm')}…</span>`], ['绑定文件', `<span class="mono">sha256:${hash12(v + 'b')}…</span>`], ['上一个版本', prev || '—']]))}</aside></div>`, `版本 ${v}`);
+      <aside>${panel('关于', kv([['发布', `${version.at} · ${version.by}`], ['变更', `<span class="mono">${version.cu || '—'}</span>`], ['批准', `<span id="approved">${esc(version.approved || '—')}</span>`], ['数据检查', version.checks], ['模型摘要', `<span class="mono">sha256:${hash12(v + 'm')}…</span>`], ['绑定文件', `<span class="mono">sha256:${hash12(v + 'b')}…</span>`], ['上一个版本', prev || '—']]))}</aside></div>`, `版本 ${v}`);
 };
 ROUTES.quality = function pageQuality() {
   const open = S.changes.filter((c) => needsData(c) && c.state !== 'released');
@@ -156,10 +159,10 @@ ROUTES.quality = function pageQuality() {
 ROUTES.access = function pageAccess(tab = 'grants') {
   let body = '';
   if (tab === 'grants') {
-    body = `<table id="grants"><tr><th>对象</th><th>指标</th><th>行范围</th><th>有效至</th><th>理由</th><th></th></tr>
-      ${S.grants.map((g) => `<tr><td>${g.to}</td><td>${g.metrics === '*' ? '业务线的全部指标' : g.metrics.map((m) => METRICS[m].name).join('、')}</td><td>${Object.keys(g.scope).length ? esc(scopeWords(g.scope)) : '<span class="muted">全部行</span>'}</td><td class="mono">${g.until}</td><td class="muted">${esc(g.why)}</td>
-        <td class="num"><button class="btn link" onclick="A.revoke('${g.id}')">撤销</button></td></tr>`).join('')}</table>
-      <p class="hint">范围用维度和取值表达，不用表和列，所以对每个实现、每个引擎都成立。没有范围所用维度的实现不会用来回答这个人；没有实现可用时查询被拒绝。</p>`;
+    body = `<table id="grants"><tr><th>对象</th><th>指标</th><th>行范围</th><th>有效至</th><th>理由</th><th>授予人</th><th></th></tr>
+      ${S.grants.map((g) => `<tr><td>${g.to}</td><td>${g.metrics === '*' ? '业务线的全部指标' : g.metrics.map((m) => METRICS[m].name).join('、')}</td><td>${Object.keys(g.scope).length ? esc(scopeWords(g.scope)) : '<span class="muted">全部行</span>'}</td><td class="mono">${g.until}</td><td class="muted">${esc(g.why)}</td><td>${g.pending ? tag('待第二人批准', 'amber') : g.second ? `<span class="muted">${g.by}、${g.second}</span>` : `<span class="muted">${g.by}</span>`}</td>
+        <td class="num">${g.pending && g.by !== me().name ? `<button class="btn small" onclick="A.grantApprove('${g.id}')">批准</button> ` : ''}<button class="btn link" onclick="A.revoke('${g.id}')">撤销</button></td></tr>`).join('')}</table>
+      <p class="hint">范围用维度和取值表达，不用表和列，所以对每个实现、每个引擎都成立。没有范围所用维度的实现不会用来回答这个人；没有实现可用时查询被拒绝。范围不能按时间来说。</p>`;
   } else if (tab === 'requests') {
     body = `<table id="requests"><tr><th>谁</th><th>指标</th><th>理由</th><th></th></tr>${S.requests.map((r) => `<tr><td>${PEOPLE[r.who].name}<div class="muted">${PEOPLE[r.who].group}</div></td><td>${METRICS[r.metric].name}</td><td class="muted">${esc(r.why)}</td>
       <td class="num">${r.state === 'open' ? `<button class="btn ghost small" onclick="A.decide('${r.id}',false)">不通过</button> <button class="btn small" onclick="A.decide('${r.id}',true)">按该组现有范围授予</button>` : r.state === 'granted' ? tag('已授予', 'green') : tag('未通过')}</td></tr>`).join('')}</table>`;
@@ -220,7 +223,7 @@ ROUTES.ops = function pageOps(tab = 'services') {
 Object.assign(A, {
   answer(id, i) { const el = document.getElementById('q' + i); if (!el.value.trim()) return; Object.assign(cuOf(id).questions[i], { answer: el.value.trim(), by: me().name }); route(); },
   validate(id) { const cu = cuOf(id); if (blockers(cu).length) return toast('还有没解决的问题'); cu.state = 'validated'; delete cu.fresh; toast('第 1、2 层校验通过'); route(); },
-  move(id, state, verb) { const cu = cuOf(id); cu.state = state; cu.talk.push({ by: me().name, text: verb + '。' }); toast(verb); route(); },
+  move(id, state, verb) { const cu = cuOf(id); cu.state = state; if (state === 'approved') cu.approvedBy = me().name; cu.talk.push({ by: me().name, text: verb + '。' }); toast(verb); route(); },
   say(id) { const el = document.getElementById('say'); if (el.value.trim()) { cuOf(id).talk.push({ by: me().name, text: el.value.trim() }); route(); } },
   runChecks(id) { toast('正在引擎上运行数据检查'); setTimeout(() => { cuOf(id).checks = { at: today(), passed: 19, failed: 0, notRun: 0 }; toast('19 项通过，0 项失败，0 项未运行'); route(); }, 700); },
   release() {
@@ -235,11 +238,19 @@ Object.assign(A, {
         if (a.kind === 'tech') { const t = store[a.id]; const f = techFacts(t); t.kind = f.type === 'ratio' ? 'ratio' : t.kind || 'sum'; t.tolerance = Number(t.tolerance) || undefined; t.dims = f.dims; t.definition = f.definition; }
       });
     });
-    S.versions.push({ v, at: '今天', by: me().name, note: ready.map((c) => c.title).join('；'), checks: ready.some((c) => c.checks) ? '19 项通过' : '不涉及数据', cu: ready.map((c) => c.id).join(' ') });
+    S.versions.push({ v, at: '今天', by: me().name, note: ready.map((c) => c.title).join('；'), checks: ready.some((c) => c.checks) ? '19 项通过' : '不涉及数据', cu: ready.map((c) => c.id).join(' '), approved: ready.map((c) => `${c.id}：${c.approvedBy}`).join('；') });
     log(`发布版本 ${v}`, ready.map((c) => c.id).join('、'));
     toast(`已发布版本 ${v}。它还没有生效。`); route();
   },
   effect(v) { const back = v < S.effective; S.effective = v; S.ex = null; log(`${back ? '回滚：' : ''}使版本 ${v} 生效`, back ? '回滚' : '发布'); toast(`版本 ${v} 现在生效`); route(); },
+  /** A change unit as the asset files it would write: what a command line, a script or an agent can take away and bring back. */
+  exportChange(id) {
+    const cu = cuOf(id);
+    const files = cu.assets.map((a) => { const d = S.drafts[a.kind + '/' + a.id]; return [`assets/${KINDS[a.kind].dir}/${a.id}.yaml`, TEXT[a.kind](d ? d.data : KINDS[a.kind].all()[a.id])]; });
+    document.getElementById('drawer').innerHTML = `<div class="veil" onclick="A.closeDrawer()"></div><div class="drawer" id="export"><div class="drawer-h"><b>导出 ${cu.id}</b>${tag(files.length + ' 个文件')}<button class="x" onclick="A.closeDrawer()">${icon('x')}</button></div><div class="drawer-b">
+      <p class="hint">变更单元保存在数据库里；导出的是它的资产文件，可以用命令行校验，也可以改完再导入。谁写的、问题和讨论留在变更单元里。</p>
+      ${files.map(([name, lines]) => `<h3 class="mono">${name}</h3>${code(lines)}`).join('')}</div></div>`;
+  },
   /** A grant: who, which metrics, which rows, until when, and why. */
   grantDialog(metric) {
     const groups = [...new Set(Object.values(PEOPLE).filter((p) => !p.agent).map((p) => p.group))];
@@ -249,7 +260,7 @@ Object.assign(A, {
       ${['region', 'loss_line'].map((d) => `<div class="field"><label>行范围：${DIMS[d].name}（不选即不限）</label><div class="checks">${Object.entries(DIMS[d].values).map(([v, n]) => `<label><input type="checkbox" class="g-scope" data-dim="${d}" value="${v}">${n}</label>`).join('')}</div></div>`).join('')}
       <div class="field"><label>有效至</label><input type="text" id="g-until" value="2027-12-31"></div>
       <div class="field"><label>理由（记入审计）</label><input type="text" id="g-why"></div>
-      <p class="hint">授予之前可以先“以他人身份查看”，确认对方会看到什么。</p>
+      <p class="hint">授予之前可以先“以他人身份查看”，确认对方会看到什么。给自己所在的组（${me().group}）授权，要第二位域负责人批准后才生效。</p>
       <button class="btn" onclick="A.grant()">授予</button></div></div>`;
   },
   grant() {
@@ -259,10 +270,13 @@ Object.assign(A, {
     const scope = {};
     document.querySelectorAll('.g-scope:checked').forEach((el) => { (scope[el.dataset.dim] = scope[el.dataset.dim] || []).push(el.value); });
     const to = document.getElementById('g-to').value;
-    S.grants.push({ id: 'G-' + (S.grants.length + 5), to, metrics, scope, until: document.getElementById('g-until').value || '2027-12-31', by: me().name, why });
-    log(`授予「${to}」${metrics.map((m) => METRICS[m].name).join('、')}，范围：${Object.keys(scope).length ? scopeWords(scope) : '全部行'}`, why);
-    toast('已授予，已记入审计'); route();
+    // Granting to one's own group needs a second domain owner; until then the grant is not in effect.
+    const pending = to === me().group;
+    S.grants.push({ id: 'G-' + (S.grants.length + 5), to, metrics, scope, until: document.getElementById('g-until').value || '2027-12-31', by: me().name, why, pending });
+    log(`${pending ? '提出' : '授予'}「${to}」${metrics.map((m) => METRICS[m].name).join('、')}，范围：${Object.keys(scope).length ? scopeWords(scope) : '全部行'}`, why);
+    toast(pending ? '已提出。给自己所在的组授权，要第二位域负责人批准后才生效' : '已授予，已记入审计'); route();
   },
+  grantApprove(id) { const g = S.grants.find((x) => x.id === id); g.pending = false; g.second = me().name; log(`批准 ${g.by} 对「${g.to}」的授权 ${id}`, '第二位域负责人'); toast('已批准，授权生效'); route(); },
   revoke(id) { const g = S.grants.find((x) => x.id === id); S.grants = S.grants.filter((x) => x.id !== id); log(`撤销对「${g.to}」的授权 ${id}`, '撤销立即生效'); toast('已撤销'); route(); },
   decide(id, yes) {
     const r = S.requests.find((x) => x.id === id); const person = PEOPLE[r.who];

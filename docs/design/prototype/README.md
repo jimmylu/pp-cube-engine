@@ -10,7 +10,7 @@ It is for deciding how pages read and flow. It is not the start of the front end
 
 ## A tour
 
-The switch at the top right signs in as another person, or as an agent outside the product. Adding `?user=<id>` to the address starts as that actor: `lin`, `zhoulan`, `shentuo`, `guheng`, `bailu`, `weichuan`, `agent`.
+The switch at the top right signs in as another person, or as an agent outside the product. Adding `?user=<id>` to the address starts as that actor: `lin`, `zhoulan`, `shentuo`, `guheng`, `bailu`, `qinyue`, `weichuan`, `agent`.
 
 ### From a table to a release
 
@@ -23,9 +23,11 @@ The switch at the top right signs in as another person, or as an agent outside t
 | 沈拓 | An object's page: 概览, 定义, 血缘, 质量, 生成的模型, 历史; on 概览 a missing description → 生成 | One page for every object with the same tabs; a description to accept, edit or dismiss |
 | 沈拓 | ＋新建 → 技术指标; add a filter on the input; in the assistant `/修复`, `/对账` | Differences from the primary computed as it is configured; a repair proposed where there are grounds, declined where the words are the author's; a reconciliation by month |
 | 周岚, business owner | 首页: 交给助手起草 → 开始 | A whole change drafted: nine tools, then a change unit in draft |
-| 周岚 | That change unit: 谁写的 → 全部确认; answer the question; 校验; 提交评审 | It cannot be submitted while something the assistant wrote is unconfirmed or a question is unanswered |
+| 周岚 | That change unit: 谁写的 → 确认把握高的, then 确认 the one left; answer the question; 校验; 提交评审 | What the assistant was sure of is confirmed together, the rest one by one; it cannot be submitted while something is unconfirmed or a question is unanswered |
+| 周岚 | 目录 → 业务指标 → 导入文本; in an editor `<>` 文本: change a line, add a key the contract does not have | A text becomes a draft; the text is edited and the form follows; an unknown key is a problem |
+| 周岚 | A change unit: 导出为文件; 助手 → 说明 | A change unit as its asset files; the model is the deployer's, and no row of data goes to it |
 | 顾衡, release approver | The change unit: 差异, 谁写的, 影响, 数据检查 → 批准 | A review that starts from how the change was written |
-| 顾衡 | 发布: the admission checks → 发布为新版本 → 使生效; a version's record; 回滚 | A release is not in effect until it is put into effect |
+| 顾衡 | 发布: the admission checks → 发布为新版本 → 使生效; a version's record; 回滚 | A release is not in effect until it is put into effect; its record says who approved each change unit |
 
 ### Asking, and access
 
@@ -33,8 +35,9 @@ The switch at the top right signs in as another person, or as an agent outside t
 | --- | --- | --- |
 | 林珂, analyst | 指标 → 已付赔款 → 探索, group by 区域, 运行 | A structured query, not a sentence. A row-level scope: only 华东 comes back, the filter offers only 华东 |
 | 林珂 | 依据 on the result; 查询历史 | Every number has a number of its own, and its basis can be opened later |
-| 林珂 | A metric under 未授予: 申请访问 | Its name and definition and nothing of its data |
+| 林珂 | A metric under 未授予: 申请访问; search 疑似欺诈 | Its name and definition and nothing of its data; a restricted metric is not listed and not found |
 | 白露, domain owner | 访问: 申请, 授予 (a dialog), 以他人身份查看, 审计; a metric's 权限 tab | Grants by metric and by rows; a request answered; seeing exactly what another sees, under a bar, with an audit entry |
+| 白露, then 秦越 | 授予 to 理赔业务, 白露's own group; as 秦越, 批准 | A grant to one's own group is not in effect until a second domain owner approves it |
 | 林珂, after the new version is in effect | Explore 已付赔款 with 实时 | The realtime implementation's view has no field for region, so it cannot be held to her scope: refused, and no unscoped number is shown |
 | 顾衡, after the new version is in effect | Explore 已付赔款 with 实时, from 2026-01, 车险 and 财产险 | The second implementation answers, and the page says why before it runs |
 
