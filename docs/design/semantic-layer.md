@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.22, public edition |
+| Version | 0.23, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -195,11 +195,13 @@ profile: { grain: detail, freshness: daily, exactness: exact, role: primary }
 | `derived` | Arithmetic on inputs | `expr`, `inputs` |
 | `cumulative` | An input accumulated over time | `input`, and `window` or `grain_to_date` |
 
-An input is a name, or `name` with `alias`, `filter` and `offset_window`. The name is a measure of the view or another technical metric, which is how an implementation is reused; reuse is a choice, not a classification. `expr` has a closed grammar: aliases, `+ - * /`, parentheses, numbers. A filter is the kernel's query filter: a member of the view, an operator, values. **There is no SQL anywhere in a technical metric.**
+An input is a name, or `name` with `alias`, `filter`, `offset_window` and `fill_nulls_with`. The name is a measure of the view or another technical metric, which is how an implementation is reused; reuse is a choice, not a classification. `expr` has a closed grammar: aliases, `+ - * /`, parentheses, numbers. A filter is the kernel's query filter: a member of the view, an operator, values. **There is no SQL anywhere in a technical metric.**
+
+**An input that counts as zero.** Where an input has no value, a calculation on it has none: a difference with one side missing is empty. An input may say otherwise with `fill_nulls_with: 0`. Zero is the only value it may name; it is written on the input, never for a whole metric; and a denominator may not carry it, since a ratio over nothing is not a ratio over zero. It acts where there is a row and the input has no value in it, as when two facts are merged and one has nothing for a key; where no fact has a row there is still no row. It changes what the metric means, so it is part of the effective definition and a difference of logic (4.5). Decided, and not built.
 
 Tier 1 of validation (5.4) checks what the document shows by itself: the keys its `type` has; that `expr` parses, names only declared aliases and uses each input; that a cumulative metric has `window` or `grain_to_date` and not both; that an approximate implementation states its tolerance. Tier 2 checks what needs other assets: every name resolves; a filter's member is in the view; the time member is one of the view's; an input that is not additive is not accumulated or summed.
 
-In the meta-model as built, a technical metric names one view. One whose inputs sit in several views (4.3) cannot be written yet; how it is written waits for the answer to how its inputs are obtained (chapter 11).
+In the meta-model as built, a technical metric names one view. One whose inputs sit in several views (4.3) cannot be written yet. As decided, each of its inputs names its view and the time member it is counted by in that view; the inputs are obtained by one query (4.3).
 
 **The vocabulary is dbt's, where it fits.** The metric specification of dbt's semantic layer, as of its version 1.12, has the same shape: a metric over inputs, with an expression, filters on inputs, an offset in time and a cumulative window. Its words are used so that the form is familiar to people and to models. It is not a compatibility promise: that specification changed its structure between two versions, and this layer already holds one hard constraint towards an upstream, Cube's.
 
@@ -208,7 +210,8 @@ In the meta-model as built, a technical metric names one view. One whose inputs 
 | Same words | `type` (`simple`, `ratio`, `derived`, `cumulative`), `expr`, `numerator`, `denominator`, `alias`, `filter`, `offset_window`, `window`, `grain_to_date`, `agg_time_dimension`, `label`, `description` | The same |
 | Inputs | Other metrics; a `simple` metric states `agg` and a column | Measures of a view, or technical metrics; aggregation stays in the dataset's measure, so there is no `agg` and no column. Hence `inputs`, not `input_metrics` |
 | Filter | A SQL fragment with templates | Structure: member, operator, values. It is deterministic, cannot inject, and can be compared (4.5) |
-| Left out | — | `conversion`, `fill_nulls_with`, `join_to_timespine`, `period_agg`: the kernel's baseline has nothing to project them to |
+| Narrowed | `fill_nulls_with` with any value, on a metric | `fill_nulls_with: 0` only, on an input, never on a denominator |
+| Left out | — | `conversion`, `join_to_timespine`, `period_agg`: the kernel's baseline has nothing to project them to |
 | Added | — | `implements`, `view`, `profile`, `coverage`, `priority`, `baseline`, `deviation`, as fields of their own |
 
 An unknown key is an error in tier 1, so a key of dbt's that this layer does not have is refused, not ignored.
@@ -270,11 +273,26 @@ What the kernel was asked, on the pinned planner:
 | Can a ratio shift both a measure and a measure of another cube by a time member of the root? | Yes: each side is aggregated with the time member moved, and the two are merged |
 | Can a metric that is shifted or accumulated be asked without a period? | No, refused: it would be computed over all time. The binding file says which metrics need one |
 
-This draws the line. **A technical metric whose inputs sit in one view is one measure of that view**, and filtering, ordering and limiting by it happen in the engine. **A technical metric whose inputs sit in different facts names inputs on several views**; the metric service obtains them at the requested grain and evaluates the expression on the aggregated rows, and it refuses a filter, an order or a limit by that metric that it cannot apply itself. How the inputs are obtained is open (chapter 11).
+This draws the line. **A technical metric whose inputs sit in one view is one measure of that view**, and filtering, ordering and limiting by it happen in the engine. **A technical metric whose inputs sit in different facts names inputs on several views**; the metric service obtains them at the requested grain and evaluates the expression on the aggregated rows, and it refuses a filter, an order or a limit by that metric that it cannot apply itself.
+
+**How the inputs of such a metric are obtained** (decided, not built): by one query on the cubes behind the views, which the kernel answers with one aggregate for each fact, merged on the dimensions asked for. It is one statement, the engine does the merging, and every input is of the same moment. The other way, a query for each view merged by the service, would read at two moments and merge in memory; it is not taken. What follows:
+
+- All inputs are in one data source. A metric whose inputs are in different data sources is refused in tier 2, until there is a need to answer it.
+- Each input is counted by the time member it names in its own view. The inputs are aligned by the granularity the query asks for; a query without a period is refused.
+- The binding file gives, for each input, the member of its cube, since the query is not on a view.
+- The expression is still evaluated by the service on the merged rows: a measure that divides measures of two facts is refused by the planner. So ordering and limiting by an input happen in the engine, and by the metric itself they do not.
+
+**A join from a dimension's dataset to a fact** (decided, in stages, not built). The baseline has `many_to_one` and `one_to_one` only, and a view reaches one fact. A `one_to_many` join lets a view rooted in a dimension's dataset reach several facts. Upstream's planner supports it: it knows which cubes such a join repeats, counts by the primary key where rows repeat, and aggregates a sum over rows made distinct by their keys; the kernel already uses that path for a sum over rows repeated through a `many_to_one` join, on the three engines. What it takes here, and what it costs:
+
+- The adapter says which cubes are repeated, and today it follows joins one way only. With a `one_to_many` join it has to follow them both ways; the planner trusts the answer, so a wrong one counts rows twice without a sign. This is the part to test hardest.
+- Two datasets have one join between them, so a view that uses a `one_to_many` join is rooted in the dimension's dataset. Its rows are then other rows: a fact row without a dimension row is not read, and a dimension row without facts is, with empty measures. That adding a dimension leaves totals as they were holds for a view rooted in a fact, not for this one. That is what declaring the join means, and the product says so where the join is declared.
+- The data check of a join key asks about the side that has to be unique, which for `one_to_many` is the side the join starts from.
+- A calculation over two facts through such a join may be costly: the rows made distinct are found over the dimension joined to both facts. A metric over several facts is therefore still obtained as above, one aggregate for each fact; the `one_to_many` join is for a view that is rooted in a dimension.
+- In stages: the kernel on Presto and Doris; Druid once it has executed at a real size, since there the fact comes to stand on the right of a join; then the semantic layer. A rolling window or a shift in time on a repeated measure is refused by name at first.
 
 What the projection as built does not do, and refuses instead of guessing:
 
-- A filter on an input that is calculated from other measures (a ratio, a derived metric, a shifted or accumulated one). A Cube filter belongs to an aggregate; pushing it down into each measure a calculation uses is not built. A filter on a `simple` technical metric is projected, since that is an aggregate.
+- A filter on an input that is calculated from other measures (a ratio, a derived metric, a shifted or accumulated one). A Cube filter belongs to an aggregate; pushing it down into each measure a calculation uses is not built. A filter on a `simple` technical metric is projected, since that is an aggregate. **Decided: it is pushed down, in every case.** The filter goes to every aggregate the calculation uses, which is what the effective definition already says (4.5). On a shifted input it holds for the rows of the period shifted to; on an accumulated input for every row of the window. Where the cube of one of the aggregates does not reach the filter's field, the metric is refused and the aggregate named: the filter has no meaning there. A condition on a time field stays refused. How the planner treats a filter together with a shift or a window on one measure is asked of it by cases, as the table above was, before this is built.
 - A filter with an operator other than `equals`, `notEquals`, `gt`, `gte`, `lt`, `lte`, `set` and `notSet`, and a condition on a time field. A text value with a backslash is refused: it would not mean the same on every engine.
 - A filter on a field the measure's cube does not reach, and a shift by a time member whose cube does not reach the measure.
 - A mandatory filter on a field that is an expression.
@@ -285,7 +303,7 @@ These answers are held as golden cases, and a projected model is executed. A set
 
 Cube Core is given the same model. It loads the projected part as a model of its own, and on Presto its SQL and parameters equal the kernel's for every case. That is the constraint of 4.3, that projection gives a valid Cube model, shown and no longer only required.
 
-Two of the expected values are empty on purpose: a difference where one input has no rows, and a change on a year where there is no year before. A missing input gives no value; whether a metric may say that a missing input counts as zero is not decided.
+Two of the expected values are empty on purpose: a difference where one input has no rows, and a change on a year where there is no year before. A missing input gives no value, unless the input says that it counts as zero (4.2).
 
 Two consequences of using views as Cube means them:
 
@@ -342,6 +360,7 @@ A dataset's measure is an aggregate of a field with structured filters, so nothi
 | `filter` | A condition one has and the other has not | Logic |
 | `offset`, `window` | Another shift in time, another window | Logic |
 | `time` | Counted by another time | Logic |
+| `fill` | An input that counts as zero where one has no value, and the other does not | Logic |
 | `source` | An aggregate of another dataset | Place |
 
 A difference of place is what a second implementation usually is: the same quantity kept in another table. Whether it is the same quantity cannot be told from two definitions; reconciliation tells. Calculations are compared part by part as written: `a + b` and `b + a` differ.
@@ -413,6 +432,8 @@ The layer embeds no model. It turns learning, drafting, checking and submitting 
 The loop: search before drafting; one object a call, in reference order (dimension, dataset, view, business metric, technical metric); on a validation error, read it and repair, a bounded number of times; what still fails becomes a question for the reviewer.
 
 ### 5.4 Contract and validation
+
+**Two contracts, one owner, two rules.** The kernel's contract is Cube's: what a model and a query may say is upstream's to decide, and the project decides only how far it is narrowed, by the level of the baseline. The meta-model is the project's own. It has a version, written in every candidate (5.1) and in the record of a release; within a major version it only grows, so an asset that was valid stays valid; a change that breaks comes as a new major version with a program that converts assets, and is a change with a specification of its own. Both are the project owner's to decide.
 
 One meta-model, three artifacts derived from it: the JSON Schema given to a model and to forms; the validator; the storage formats. The validator is one implementation that runs in four places: the workbench (as WebAssembly), the command line, the agent's tools and the release plane.
 
@@ -587,6 +608,8 @@ As built, a business line holds three things side by side in the repository:
                                 /manifest.json     written last: the version is complete
 ```
 
+**Shared between business lines** (decided, not built). Dimensions and business metrics are a layer reused across lines, and a release takes the assets of one line. So there is a shared space, a business line of its own in the repository that holds only dimensions and business metrics and is released by itself, with its own owners approving. A business line refers to what is shared by id, and its release pins one version of the shared space and writes it into its record, so a release stays a function of files. Datasets, analysis views, technical metrics and baselines are never shared: they are about one line's data. When the shared space has a new version, the lines that use what changed are told that a review is due; none follows by itself.
+
 The model store was built to read `models` and to leave what lies beside it alone; a version directory there admits only the Cube model's files. So the definitions and the binding file of a snapshot are recorded beside `models`, under `releases`, and the model directory stays what it was.
 
 A release is a function of the asset files and, if one is given, of the report of their data checks: the same files give the same release, byte for byte. A version is written once and never replaced. What was released is recorded first, the model after it and the model's manifest last, so a release that is interrupted is not offered by the compile service. `ppcube-release check` validates and projects without writing; `ppcube-release release` writes.
@@ -605,6 +628,8 @@ What a release is not yet: there is no change unit, no approval and no admission
 | Between them | The snapshot, and nothing else | |
 
 A failure of authoring or release does not affect queries on what is already released.
+
+**The control plane as designed**: one service, the authoring service, a process of its own beside the two there are. It holds the index database and the right to write to the repository, and it calls the libraries that exist: validation, projection, release and the data checks. Release is one of its actions, and only a release approver may call it. The compile service and the metric service read the repository and are not changed by it; when it is down, what is released is still served. It is not built.
 
 **The data plane as built**: the metric service is deployed as replicas of its own, beside the compile service's, from the same image started with another command (`deploy/metric-service.yaml`). The two are separate deployments with separate secrets, and only the metric service is given a connection to an engine. Its replicas are stateless and read the repository read-only; a probe and a scraper ask a metrics endpoint that says how calls ended and nothing of any call. The account it asks engines with is one read-only account of the service, from its connection file: there is no asker's credential yet, which is the difference between this and the row above.
 
@@ -656,18 +681,21 @@ Decided by the owner on 2026-12-05 and 2026-12-06:
 | 15 | A request to the metric service names the business line and the version. A pointer to the version in effect, switching and rollback are a later change |
 | 16 | Execution on Doris waits. Doris 2.1.8 answers a prepare with a packet two bytes short of MySQL's protocol, which the maintained clients in Rust do not read, and it has no prepared statements in SQL |
 | 17 | Replaces part of 1.2 as first written. A person is authenticated outside the layer; what a person may do is decided inside it: roles, the metrics a person may ask and their row-level scope are granted in the product, by domain owners, with a record. The product is designed in [Product design](product.md) |
+
+Decided by the owner on 2026-12-07:
+
+| # | Decision |
+| --- | --- |
 | 18 | Drafts and change units are working state, kept in the index database, as 8.2 assumed. The asset repository is the authority for what is released; a change unit can be exported and imported as asset files, and the record of a release says who approved each change unit |
+| 19 | The upstream pin moves when a fix or a capability of upstream is needed, not on a calendar. The cost of moving it stays unmeasured until then (kernel design, 6.9) |
+| 20 | Both contracts are the project owner's. Of the kernel's Cube contract the content is upstream's and the project decides only how far it is narrowed. The semantic meta-model is the project's own: it carries a version, grows without breaking within a major version, and a breaking change comes with a conversion (5.4) |
+| 21 | Authoring and release are offered by a third service, the authoring service, on the control plane. Release is an action of it that only a release approver may call. The compile service and the metric service stay read-only (8.1, 8.3) |
+| 22 | The inputs of a technical metric on several views are obtained by one query on the cubes behind the views, which the kernel merges by fact. At first all inputs are in one data source; inputs in different data sources are refused (4.3) |
+| 23 | A `one_to_many` join, from a dimension's dataset to a fact, is to be admitted, in stages, as the next level of the baseline: upstream's planner supports it and removes the repetition it causes. The kernel first, on Presto and Doris, and on Druid once it has executed at size; then the semantic layer. It is scheduled after the first step of the product (4.3) |
+| 24 | A filter on a calculated input is pushed down into every aggregate the calculation uses, in every case, shifted and accumulated inputs included (4.3) |
+| 25 | Dimensions and business metrics are shared between business lines through a shared space that is released by itself; the release of a business line pins a version of it (8.2) |
+| 26 | An input may say that it counts as zero where it has no value: `fill_nulls_with: 0`, on the input, zero only, never on a denominator (4.2) |
 
 ## 11 Open
 
-| # | Question |
-| --- | --- |
-| 1 | Decided on 2026-12-07 (decision 18): drafts and change units live in the index database |
-| 2 | The cost of moving the upstream pin, which has not moved since the kernel was built; see the kernel design, 6.9 and 6.10 |
-| 3 | Who owns each of the two contracts: the kernel's Cube contract and the semantic meta-model |
-| 4 | How the interfaces for authoring and release, which are not built, sit beside the two services there are. Serving is decided: a service of its own (decision 14) |
-| 5 | How the inputs of a technical metric on several views are obtained: one query on the cubes behind the views, which the kernel merges by fact, or one query a view, merged by the service; and which time member aligns two facts |
-| 6 | Whether the baseline should admit a join from a dimension's dataset to a fact, which would let one view reach two facts and such a metric be one measure |
-| 7 | Whether a filter on a calculated input is pushed down into the measures the calculation uses, or stays refused as it is now |
-| 8 | How dimensions and business metrics are shared between business lines, now that a release takes the assets of one line (8.2) |
-| 9 | Whether a derived metric may say that an input without rows counts as zero; today a missing input gives no value |
+Nothing is open at this version: the nine questions that stood here were decided as decisions 18 to 26. Decisions 21 to 26 are designed and not built; what building them raises is added here.
