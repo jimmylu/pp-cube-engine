@@ -1,0 +1,6 @@
+schema: spec-driven
+created: 2026-12-07
+# Decisions of the owner written into the design. It adds no behaviour, so
+# there is no requirement to state or test; what the decisions ask to be built
+# is recorded as issues.
+skip_specs: true

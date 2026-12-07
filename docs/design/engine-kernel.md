@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.12, public edition |
+| Version | 0.13, public edition |
 | Date | 2026-12-04 |
 | Status | Describes the kernel as built. Where it speaks of the rest of the semantic layer, it says what is designed and what exists |
 
@@ -320,7 +320,7 @@ As built: model versions come from shared storage, a directory or an S3-protocol
 
 ### 6.9 Upgrading upstream
 
-- One commit is pinned. An upgrade is a deliberate act, considered once a quarter or when a particular fix is needed. **The pin has not moved since the kernel was built, and the cost of an upgrade is still unmeasured.**
+- One commit is pinned. An upgrade is a deliberate act, made when a fix or a capability of upstream is needed and not on a calendar, as the owner decided on 2026-12-07. **The pin has not moved since the kernel was built, and the cost of an upgrade is still unmeasured**: the first one is done by every step below, with time set aside for what the coupling points of 6.10 turn up.
 - The pinned commit should be the commit of a Cube release tag. The comparison with Cube Core uses that release's image; a commit that is not a release has no image to compare with.
 - Steps:
   1. Move the submodule; re-align the toolchain, the `[patch]` section and `Cargo.lock`.
