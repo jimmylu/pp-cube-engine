@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.3, public edition |
+| Version | 0.4, public edition |
 | Date | 2026-12-07 |
 | Status | A design for iteration. Nothing of the front end is built. What the pages need behind them, and whether it exists, is in chapter 12. A clickable prototype with made-up data accompanies it (chapter 14) and covers every page described here |
 | Scope | The product people use: finding and asking metrics; a catalog in which datasets, analysis views and metrics are modeled; an assistant beside the work; review and release; deciding who may see what |
@@ -11,6 +11,8 @@
 Until now the project was libraries, two services and command lines. This document designs the product on top of them.
 
 **What changed in 0.3**, after the owner's review of 0.2 on 2026-12-07. The review found that the pages did not read as a product in which AI is native, and that they looked made by one: display type, seals, cards, and a mark of the agent on everything. The product is planned again with a data platform's workspace, Databricks', as the reference (3.4): a sidebar, a search, a catalog with one page for each object, one editor with a form and its text, and an assistant docked beside the work that proposes changes as differences. The look is plain. And one decision narrows the assistant: it works on the authoring side only, and a number is never asked in words.
+
+0.4 states, in 5.6 and 5.7, which of the two models a person works in and which one lineage is read from.
 
 0.2, a day earlier, had added the whole process from modeling to publishing for datasets and analysis views, people and agents defining things together, and the pages 0.1 left out. All of that stays; where it sits and how it looks is what changed.
 
@@ -226,6 +228,8 @@ Beside the form: the data checks the dataset will be put to (grain, join keys); 
 
 A page of the catalog for the model that the assets of the release in effect generate: the correspondence, and the files. The cube of one dataset and the view of one analysis view are also a tab of theirs.
 
+The product has two models and shows which is which. What a person edits, reviews, governs and searches is the semantic model. The Cube model is what a release compiles it to, for the kernel to translate queries to SQL; it is made at release, kept unchanged with the version, and nobody needs to know it to define or to ask. It is shown read-only, so that a definition can be checked against what was generated from it.
+
 | Defined | Generated | |
 | --- | --- | --- |
 | Dataset | One cube, not public | Grain becomes the primary key, fields dimensions, measures measures, joins joins; mandatory filters are written into the cube |
@@ -239,6 +243,8 @@ The files are those a release writes and the compile service reads. Nobody edits
 ### 5.7 Lineage and impact
 
 A graph from tables to business metrics, as a page of the catalog and as a tab of every object. Choosing a node lights what it depends on and what depends on it, and lists the impact of changing it: the views, technical metrics and business metrics downstream, the groups granted those metrics, and the data checks that have to run again. What is not released yet is drawn apart.
+
+Lineage is read from the semantic model, not from the generated one: only there are the business metric, the dimension and the baseline, and only there does a technical metric sit where it was defined. It reaches the columns of a table without parsing SQL, because a dataset names them and a measure is an aggregate of one column.
 
 ### 5.8 From modeling to publishing
 
