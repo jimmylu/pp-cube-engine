@@ -136,6 +136,12 @@ const METRICS = {
     definition: '从当年 1 月 1 日起累计到所问时点的已付赔款。',
     formula: '年累计 = 当年年初至今各月已付赔款之和', synonyms: ['YTD 已付'],
   },
+  // Restricted: those it is not granted to do not see even its name.
+  suspected_fraud_paid: {
+    id: 'suspected_fraud_paid', name: '疑似欺诈赔款', version: 1, unit: '元', precision: 0, owner: '周岚', restricted: true,
+    definition: '已支付、事后被调查标记为疑似欺诈的赔案的赔款。',
+    formula: '疑似欺诈赔款 = 被标记赔案的赔款支付之和', synonyms: [],
+  },
 };
 const IMPLS = {
   m_paid: {
@@ -162,6 +168,11 @@ const IMPLS = {
     exactness: 'exact', from: null, scope: {}, dims: ['loss_line', 'region'], kind: 'ytd', needsPeriod: true, since: '2026-12',
     definition: 'sum(payment_rows.paid_amount) by payment_date, accumulated from the start of the year',
   },
+};
+IMPLS.m_suspected_fraud = {
+  id: 'm_suspected_fraud', metric: 'suspected_fraud_paid', view: 'paid_claims', role: 'primary', priority: 0, freshness: 'daily',
+  exactness: 'exact', from: null, scope: {}, dims: ['loss_line', 'region'], kind: 'sum', since: '2026-12',
+  definition: 'sum(payment_rows.paid_amount)[flagged] by payment_date',
 };
 const BASELINES = {
   severity_2026: {
@@ -209,6 +220,7 @@ const PEOPLE = {
   shentuo: { name: '沈拓', title: '数据工程师', group: '数据平台', roles: ['engineer'] },
   guheng: { name: '顾衡', title: '发布审批人', group: '数据治理', roles: ['approver'] },
   bailu: { name: '白露', title: '域负责人', group: '理赔业务', roles: ['domain'] },
+  qinyue: { name: '秦越', title: '域负责人', group: '数据治理', roles: ['domain'] },
   weichuan: { name: '魏川', title: '运维人员', group: '平台运维', roles: ['operator'] },
   // An agent outside the product is an actor with a list of tools. Approving, releasing and granting are not on it.
   agent: { name: '外部智能体', title: '经编写接口接入，代沈拓起草', group: '数据平台', roles: ['agent'], agent: true },

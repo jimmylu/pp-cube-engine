@@ -8,8 +8,8 @@ const S = {
   viewAs: null,
   effective: '2026-12',
   versions: [
-    { v: '2026-11', at: '2026-11-03', by: '顾衡', note: '首次发布：四个数据集、视图 paid_claims、已付赔款、案均赔款', checks: '14 项通过', cu: 'CU-3 CU-5' },
-    { v: '2026-12', at: '2026-12-01', by: '顾衡', note: '新增年累计已付赔款', checks: '17 项通过', cu: 'CU-9' },
+    { v: '2026-11', at: '2026-11-03', by: '顾衡', approved: 'CU-3、CU-5：顾衡', note: '首次发布：四个数据集、视图 paid_claims、已付赔款、案均赔款', checks: '14 项通过', cu: 'CU-3 CU-5' },
+    { v: '2026-12', at: '2026-12-01', by: '顾衡', approved: 'CU-9：顾衡', note: '新增年累计已付赔款', checks: '17 项通过', cu: 'CU-9' },
   ],
   grants: [
     { id: 'G-1', to: '理赔分析-华东', metrics: ['paid_losses', 'indemnity_severity'], scope: { region: ['East'] }, until: '2027-03-31', by: '白露', why: '华东区理赔分析' },
@@ -51,6 +51,8 @@ const S = {
   recents: [],
   asst: { open: false, mode: 'agent', thread: [] },
   gen: {},
+  // The model behind the assistant is the deployer's to configure; the product names none.
+  model: { name: 'authoring-model', version: '2026-11' },
   ex: null, nextCu: 14, nextExec: 1044,
 };
 
@@ -105,7 +107,7 @@ function pathsFrom(root) {
 
 /** What a person may see of a metric: undefined, not granted; null, every row; else the scopes, any of which admits a row. */
 function scopesOf(person, metric) {
-  const grants = S.grants.filter((g) => (g.to === person.group || g.to === person.name) && (g.metrics === '*' || g.metrics.includes(metric)));
+  const grants = S.grants.filter((g) => !g.pending && (g.to === person.group || g.to === person.name) && (g.metrics === '*' || g.metrics.includes(metric)));
   if (!grants.length) return undefined;
   if (grants.some((g) => !Object.keys(g.scope).length)) return null;
   return grants.map((g) => g.scope);
@@ -206,6 +208,10 @@ function draftOf(kind, id, fresh) {
   return S.drafts[key];
 }
 const wrote = (draft, field) => { draft.prov[field] = { by: me().agent ? 'agent' : me().name }; };
+/** What the assistant wrote: which model, and how sure it was. A person's name is added when they confirm it. */
+const byAssistant = (more) => Object.assign({ by: 'agent', model: `${S.model.name} ${S.model.version}` }, more);
+/** What can be confirmed together: only what the assistant was sure of. The rest is read one by one. */
+const sure = (p) => p.conf === '高';
 /** How much of a draft an agent wrote, and how much of that a person has looked at. */
 function provSummary(draft) {
   const all = Object.values(draft.prov);
@@ -288,7 +294,7 @@ ISSUES.metric = (d) => {
     .forEach((m) => out.push({ tier: 2, hint: true, field: '名称', text: `字典里已有相近的条目「${m.name}」（${m.id}）` }));
   return out;
 };
-TEXT.metric = (d) => [`id: ${d.id}`, `version: ${d.version || 1}`, `name: ${d.name}`, `definition: ${d.definition}`, `formula: ${d.formula}`, `unit: ${d.unit}`, `precision: ${d.precision || 0}`, `owner: ${d.owner}`, `synonyms: [${(d.synonyms || []).join(', ')}]`];
+TEXT.metric = (d) => [`id: ${d.id}`, `version: ${d.version || 1}`, `name: ${d.name}`, `definition: ${d.definition}`, `formula: ${d.formula}`, `unit: ${d.unit}`, `precision: ${d.precision || 0}`, `owner: ${d.owner}`, `synonyms: [${(d.synonyms || []).join(', ')}]`, ...(d.restricted ? ['visibility: restricted'] : [])];
 
 /** What a technical metric computes and how it differs from the primary, from how it is configured. */
 function techFacts(t) {
@@ -337,7 +343,26 @@ ISSUES.baseline = (b) => {
 };
 TEXT.baseline = (b) => [`id: ${b.id}`, 'version: 1', `metric: ${b.metric}`, `source: ${b.source}`, 'rows:', ...b.rows.flatMap((r) => [`  - period: { from: ${r.from}-01, to: ${r.to}-28 }`, ...(Object.keys(r.slice).length ? [`    where: { ${Object.entries(r.slice).map(([k, v]) => `${k}: ${v}`).join(', ')} }`] : []), `    value: ${r.value}`])];
 
-const blocking = (kind, data) => ISSUES[kind](data).filter((i) => i.tier < 3 && !i.hint);
+/** Everything validation finds in an asset, with the keys its text has that the contract does not know. */
+const issuesOf = (kind, data) => [...(data.unknown || []).map((k) => ({ tier: 1, field: '文本', text: `未知的键 ${k}：契约不接受它` })), ...ISSUES[kind](data)];
+const blocking = (kind, data) => issuesOf(kind, data).filter((i) => i.tier < 3 && !i.hint);
+/** The top-level keys whose value is one line of text, and where each is kept. */
+const TEXT_KEYS = { name: 'name', description: 'desc', definition: 'definition', formula: 'formula', unit: 'unit', owner: 'owner', source: 'source', root: 'root', deviation: 'deviation', master_data: 'master' };
+/**
+ * Takes an edited text into a draft. The prototype reads what a form field holds
+ * as one line; lists and nested keys are edited in the form. A key the contract
+ * does not have is kept, to be told as a finding.
+ */
+function applyText(kind, data, text) {
+  const known = new Set([...TEXT[kind](data).filter((l) => /^[a-z_]+:/.test(l)).map((l) => l.split(':')[0]), ...Object.keys(TEXT_KEYS), 'visibility']);
+  const seen = {}; let changed = 0;
+  text.split('\n').forEach((line) => { const m = /^([a-z_]+):\s*(.*)$/.exec(line); if (m) seen[m[1]] = m[2].trim(); });
+  data.unknown = Object.keys(seen).filter((k) => !known.has(k));
+  Object.entries(TEXT_KEYS).forEach(([key, field]) => { if (key in seen && String(data[field] == null ? '' : data[field]) !== seen[key]) { data[field] = seen[key]; changed += 1; } });
+  if (kind === 'metric') { const r = seen.visibility === 'restricted'; if (!!data.restricted !== r) { data.restricted = r; changed += 1; } }
+  if (!data.unknown.length) delete data.unknown;
+  return changed;
+}
 
 /** The files a release generates for the kernel and the services. */
 function modelFiles(v = S.effective) {
@@ -434,7 +459,7 @@ function fixFor(kind, d, issue) {
 
 (function seed() {
   const by = (who) => ({ by: who });
-  const agent = (who) => ({ by: 'agent', confirmed: who });
+  const agent = (who) => byAssistant({ conf: '高', confirmed: who });
   let d = draftOf('dataset', 'payment_stream');
   Object.assign(d.prov, { 粒度: agent('沈拓'), 时间字段: agent('沈拓'), '字段 line_of_business': agent('沈拓'), '度量 paid': agent('沈拓'), 强制过滤: agent('沈拓'), 查询限制: by('沈拓') });
   d = draftOf('view', 'paid_stream');

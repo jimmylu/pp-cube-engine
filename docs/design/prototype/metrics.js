@@ -6,7 +6,8 @@ ROUTES.metrics = function pageMetrics() {
   const person = viewer();
   const all = metricsIn();
   const mine = all.filter((m) => scopesOf(person, m.id) !== undefined);
-  const others = all.filter((m) => scopesOf(person, m.id) === undefined);
+  // A restricted metric is not listed for those it is not granted to: its name alone would tell.
+  const others = all.filter((m) => scopesOf(person, m.id) === undefined && !m.restricted);
   const dimsOf = (m) => [...new Set(implsOf(m.id).flatMap((i) => i.dims))].map((d) => DIMS[d].name).join('、');
   page('metrics', `${head({ title: '指标', sub: `版本 ${S.effective} 的业务指标。`, actions: '<a class="btn ghost" href="#/history">查询历史</a>' })}
     ${mine.length ? `<table id="granted"><tr><th>指标</th><th>定义</th><th>单位</th><th>负责人</th><th class="num">实现</th><th>可按维度</th><th>我的范围</th></tr>
@@ -52,7 +53,7 @@ ROUTES.metric = function pageMetric(id, tab = 'overview') {
     body = `<table><tr><th>版本</th><th>发布</th><th>变化</th><th>变更</th></tr>
       ${S.versions.slice().reverse().filter((v) => implsOf(id, v.v).length).map((v) => `<tr><td>${v.v} ${v.v === S.effective ? tag('生效中', 'green') : ''}</td><td>${v.at} · ${v.by}</td><td class="muted">${esc(v.note)}</td><td class="mono">${v.cu || '—'}</td></tr>`).join('')}</table>`;
   }
-  page('metrics', `${head({ path: crumb(['指标', '#/metrics'], metric.name), title: `${icon('book')}${metric.name}`, tags: tag('v' + metric.version), sub: `<span class="mono">${metric.id}</span> · ${metric.unit}`,
+  page('metrics', `${head({ path: crumb(['指标', '#/metrics'], metric.name), title: `${icon('book')}${metric.name}`, tags: `${tag('v' + metric.version)}${metric.restricted ? tag('受限', 'amber') : ''}`, sub: `<span class="mono">${metric.id}</span> · ${metric.unit}`,
     actions: `${has('domain') && !S.viewAs && tab === 'permissions' ? `<button class="btn ghost" onclick="A.grantDialog('${id}')">授予</button>` : ''}${allowed('catalog') ? `<a class="btn ghost" href="${assetHref('metric', id)}">在目录里打开</a>` : ''}<a class="btn" href="#/explore/${id}">探索</a>` })}
     ${tabs('#/metric/' + id, tab, [['overview', '概览'], ['impl', `实现 ${impls.length}`], ['dims', '维度'], ['baseline', '对账基准'], ['permissions', '权限'], ['history', '历史']])}${body}`, metric.name);
 };

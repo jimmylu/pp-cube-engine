@@ -107,8 +107,8 @@ function asstChange(msg, brief) {
     { tool: '提出变更', result: '放入草稿。' }];
   runSteps(msg, steps, () => {
     const d = draftOf('metric', 'claim_cycle_days', { id: 'claim_cycle_days', version: 1, name: '结案周期', definition: '', formula: '', unit: '', precision: 0, owner: me().name, synonyms: [] });
-    AGENT.metric.suggestions.forEach((s) => { s.apply(d.data); d.prov[s.field] = { by: 'agent' }; });
-    d.prov.名称 = { by: 'agent' }; d.agent.asked = true; AGENT.metric.suggestions.forEach((s) => { d.agent.decided[s.id] = 'yes'; });
+    AGENT.metric.suggestions.forEach((s) => { s.apply(d.data); d.prov[s.field] = byAssistant({ conf: s.conf }); });
+    d.prov.名称 = byAssistant({ conf: '高' }); d.agent.asked = true; AGENT.metric.suggestions.forEach((s) => { d.agent.decided[s.id] = 'yes'; });
     const cu = { id: 'CU-' + S.nextCu++, title: '新增业务指标「结案周期」', by: S.user, state: 'draft', origin: 'agent', why: brief, assets: [{ kind: 'metric', id: 'claim_cycle_days', op: 'new' }], checks: null, questions: [{ text: AGENT.metric.questions[0], answer: '', by: '' }], talk: [{ by: '助手', text: '依据见“谁写的”页签。单位是从示例报表推断的，把握不高。' }] };
     S.changes.push(cu); record(brief, steps.length, cu.id);
     msg.text = `起草了业务指标 <span class="mono">claim_cycle_days</span>，放进 ${cu.id} 的草稿。4 项内容待你确认，1 个问题待你回答；之后才能提交评审。`;
@@ -166,7 +166,7 @@ Object.assign(A, {
     const h = S.asst.thread[mi].hunks[hi]; const draft = draftOf(...h.key.split('/')); const s = hunkOf(h);
     if (h.fix) h.decided = yes ? 'yes' : 'no'; else draft.agent.decided[h.sid] = yes ? 'yes' : 'no';
     // What a person accepts here they have read: it is the assistant's, confirmed by them.
-    if (yes) { s.apply(draft.data); draft.prov[s.field] = { by: 'agent', confirmed: me().name }; }
+    if (yes) { s.apply(draft.data); draft.prov[s.field] = byAssistant({ conf: s.conf, confirmed: me().name }); }
     route();
   },
   asstTakeAll(mi) { S.asst.thread[mi].hunks.forEach((h, hi) => { if (!(h.fix ? h.decided : (S.drafts[h.key] || { agent: { decided: {} } }).agent.decided[h.sid])) A.asstTake(mi, hi, true); }); },
@@ -175,7 +175,7 @@ Object.assign(A, {
   genDrop(key) { delete S.gen[key]; route(); },
   genTake(key) {
     const [kind, id] = key.split('/'); const el = document.getElementById('gen-text'); const draft = draftOf(kind, id);
-    draft.data.desc = (el ? el.value : S.gen[key]).trim(); draft.prov.描述 = { by: 'agent', confirmed: me().name };
+    draft.data.desc = (el ? el.value : S.gen[key]).trim(); draft.prov.描述 = byAssistant({ confirmed: me().name });
     delete S.gen[key]; toast('已写入草稿'); route();
   },
 });
