@@ -72,6 +72,18 @@ cubes:
       business_metric: paid_losses
       technical_metric: m_paid
       version: 1
+  - name: m_paid_after_expenses__expenses_filtered
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{CUBE}.payment_type = ''EXPENSE'''
+  - name: m_paid_after_expenses
+    type: number
+    sql: ({paid} - COALESCE({m_paid_after_expenses__expenses_filtered}, 0))
+    meta:
+      business_metric: paid_after_expenses
+      technical_metric: m_paid_after_expenses
+      version: 1
   - name: m_paid_change__prior_shifted
     type: number
     sql: '{paid}'
@@ -86,6 +98,22 @@ cubes:
     meta:
       business_metric: paid_change
       technical_metric: m_paid_change
+      version: 1
+    multi_stage: true
+  - name: m_paid_growth__prior_shifted
+    type: number
+    sql: '{paid}'
+    multi_stage: true
+    time_shift:
+    - time_dimension: paid_at
+      interval: 1 year
+      type: prior
+  - name: m_paid_growth
+    type: number
+    sql: ({paid} - COALESCE({m_paid_growth__prior_shifted}, 0))
+    meta:
+      business_metric: paid_growth
+      technical_metric: m_paid_growth
       version: 1
     multi_stage: true
   - name: m_paid_per_claim

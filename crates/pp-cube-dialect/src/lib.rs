@@ -36,7 +36,7 @@ impl DialectId {
 }
 
 /// The query features a dialect may declare its engine cannot answer.
-pub const FEATURES: [&str; 6] = [
+pub const FEATURES: [&str; 7] = [
     // More than one SELECT: measures of several cubes, sums over repeated rows.
     "multi-stage",
     "ungrouped",
@@ -44,6 +44,9 @@ pub const FEATURES: [&str; 6] = [
     "time-shift",
     "approximate-distinct",
     "declared-granularity",
+    // Another value where a sum of the rows a condition admits has none:
+    // `COALESCE(sum(CASE WHEN … END), 0)`.
+    "zero-for-filtered-sum",
 ];
 
 /// An engine session setting the compiled SQL needs. The kernel cannot set it;

@@ -3,7 +3,7 @@
 use pp_cube_conformance::{manifest_with_sources, model_text, semantic};
 use serde_json::Value;
 
-const CASES: [&str; 9] = [
+const CASES: [&str; 11] = [
     "sl_paid_by_line",
     "sl_indemnity_severity_by_line",
     "sl_net_of_expenses_by_line",
@@ -12,6 +12,8 @@ const CASES: [&str; 9] = [
     "sl_paid_year_to_date_by_month",
     "sl_paid_per_claim_by_line",
     "sl_collision_paid_by_line",
+    "sl_paid_after_expenses_by_line",
+    "sl_paid_growth_by_line",
     "security_on_projected_view",
 ];
 
@@ -20,6 +22,7 @@ fn manifest(dialect: &str) -> Value {
 }
 
 // scenario: P1-EXEC-001
+// scenario: P1-EXEC-002
 #[test]
 fn the_shared_model_holds_the_projection_and_every_engine_is_given_its_cases() {
     // The assets are consistent and project; nothing is written by hand.
@@ -85,16 +88,40 @@ fn the_shared_model_holds_the_projection_and_every_engine_is_given_its_cases() {
             .unwrap_or_else(|| panic!("{name} in {}", manifest["dialect"]))
             .clone()
     };
+    // One case Druid is not given: its engine drops the zero of a filtered sum,
+    // and the kernel refuses the statement by name instead of handing it over.
+    const NOT_ON_DRUID: &str = "sl_paid_after_expenses_by_line";
+    assert!(druid["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|case| case["name"] != NOT_ON_DRUID));
+    let refused = pp_cube_conformance::druid_support().unwrap();
+    let (_, outcome) = refused
+        .iter()
+        .find(|(name, _)| *name == NOT_ON_DRUID)
+        .unwrap();
+    assert!(
+        outcome.starts_with(
+            "unsupported: The query gives another value where a filtered sum has none"
+        ),
+        "{outcome}"
+    );
     for name in CASES {
         let on_presto = case(&presto, name);
-        for other in [&doris, &druid] {
+        let engines: &[&Value] = if name == NOT_ON_DRUID {
+            &[&presto, &doris]
+        } else {
+            &[&presto, &doris, &druid]
+        };
+        for other in &engines[1..] {
             let there = case(other, name);
             assert_eq!(there["columns"], on_presto["columns"], "{name}");
             assert_eq!(there["rows"], on_presto["rows"], "{name}");
         }
         assert!(!on_presto["rows"].as_array().unwrap().is_empty(), "{name}");
         // Read through the mandatory filter on every engine.
-        for manifest in [&presto, &doris, &druid] {
+        for manifest in engines {
             let sql = case(manifest, name)["sql"].as_str().unwrap().to_owned();
             assert!(
                 sql.contains("WHERE paid_amount >= 100)"),
@@ -112,14 +139,15 @@ fn the_shared_model_holds_the_projection_and_every_engine_is_given_its_cases() {
     // Where the kernel leaves Cube Core on Druid is stated case by case.
     let differs: Vec<&str> = CASES
         .into_iter()
-        .filter(|name| case(&druid, name)["cube_core"] == "differs")
+        .filter(|name| *name != NOT_ON_DRUID && case(&druid, name)["cube_core"] == "differs")
         .collect();
     assert_eq!(
         differs,
         [
             "sl_paid_prior_year",
             "sl_paid_change_by_line",
-            "sl_paid_year_to_date_by_month"
+            "sl_paid_year_to_date_by_month",
+            "sl_paid_growth_by_line"
         ]
     );
     assert!(CASES

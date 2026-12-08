@@ -217,16 +217,26 @@ fn business_metric() -> Shape {
     Shape::Object(fields)
 }
 
+fn input_keys() -> Vec<Field> {
+    vec![
+        required("name", name()),
+        optional("alias", name()),
+        optional("filter", list_of_some(filter("member"))),
+        optional("offset_window", Shape::Format(Format::Duration)),
+    ]
+}
+
 fn input() -> Shape {
-    Shape::Either(vec![
-        name(),
-        Shape::Object(vec![
-            required("name", name()),
-            optional("alias", name()),
-            optional("filter", list_of_some(filter("member"))),
-            optional("offset_window", Shape::Format(Format::Duration)),
-        ]),
-    ])
+    Shape::Either(vec![name(), Shape::Object(input_keys())])
+}
+
+/// An input of a calculation, which may count as zero where it has no
+/// value. It is a key only where there is a calculation for the zero to
+/// keep, and never of a denominator: a ratio over nothing has no value.
+fn input_of_a_calculation() -> Shape {
+    let mut keys = input_keys();
+    keys.push(optional("fill_nulls_with", Shape::Zero));
+    Shape::Either(vec![name(), Shape::Object(keys)])
 }
 
 fn technical_metric() -> Shape {
@@ -286,7 +296,7 @@ fn technical_metric() -> Shape {
             (
                 "ratio",
                 vec![
-                    required("numerator", input()),
+                    required("numerator", input_of_a_calculation()),
                     required("denominator", input()),
                 ],
             ),
@@ -294,7 +304,7 @@ fn technical_metric() -> Shape {
                 "derived",
                 vec![
                     required("expr", Shape::Text),
-                    required("inputs", list_of_some(input())),
+                    required("inputs", list_of_some(input_of_a_calculation())),
                 ],
             ),
             (

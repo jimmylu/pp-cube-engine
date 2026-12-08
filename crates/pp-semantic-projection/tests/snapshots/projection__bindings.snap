@@ -33,6 +33,36 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
         }
       ]
     },
+    "expenses_per_claim": {
+      "version": 1,
+      "name": "Expenses per claim",
+      "unit": "currency",
+      "precision": 2,
+      "implementations": [
+        {
+          "technical_metric": "tm_expenses_per_claim",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_expenses_per_claim",
+          "time": "claims_overview.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "(sum(claim_payments.paid_amount)[payment_type equals EXPENSE] or 0) / count(claims) by accounting_date"
+        }
+      ]
+    },
     "expenses_prior_year": {
       "version": 1,
       "name": "Claim expenses, prior year",
@@ -172,6 +202,36 @@ expression: "serde_json::to_string_pretty(bindings).unwrap()"
           "role": "primary",
           "priority": 0,
           "definition": "((sum(claim_payments.paid_amount) - sum(claim_payments.paid_amount) shifted 1 year) / sum(claim_payments.paid_amount) shifted 1 year) * 100 by accounting_date"
+        }
+      ]
+    },
+    "paid_net_of_expenses": {
+      "version": 1,
+      "name": "Paid, net of expenses",
+      "unit": "currency",
+      "precision": 2,
+      "implementations": [
+        {
+          "technical_metric": "tm_paid_net_of_expenses",
+          "version": 1,
+          "view": "claims_overview",
+          "member": "claims_overview.tm_paid_net_of_expenses",
+          "time": "claims_overview.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "accounting_date": "claims_overview.paid_at",
+            "line_of_business": "claims_overview.line_of_business",
+            "payment_type": "claims_overview.payment_type",
+            "region": "claims_overview.region_cd",
+            "report_date": "claims_overview.reported_at"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(claim_payments.paid_amount) - (sum(claim_payments.paid_amount)[payment_type equals EXPENSE] or 0) by accounting_date"
         }
       ]
     },

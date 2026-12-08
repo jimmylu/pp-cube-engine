@@ -10,7 +10,9 @@ views:
     - m_indemnity_severity
     - m_net_of_expenses
     - m_paid
+    - m_paid_after_expenses
     - m_paid_change
+    - m_paid_growth
     - m_paid_per_claim
     - m_paid_prior_year
     - m_paid_ytd

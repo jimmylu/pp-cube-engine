@@ -1,0 +1,15 @@
+id: m_paid_after_expenses
+version: 1
+implements: { metric: paid_after_expenses, version: 1 }
+view: paid_claims
+type: derived
+expr: paid - expenses
+inputs:
+  - paid
+  - name: paid
+    alias: expenses
+    filter:
+      - { member: payment_type, operator: equals, values: [EXPENSE] }
+    fill_nulls_with: 0
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

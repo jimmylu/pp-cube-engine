@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.13, public edition |
+| Version | 0.14, public edition |
 | Date | 2026-12-04 |
 | Status | Describes the kernel as built. Where it speaks of the rest of the semantic layer, it says what is designed and what exists |
 
@@ -194,9 +194,9 @@ A dialect has three parts:
 
 | Engine | Template source | The project's own templates | Relation to Cube Core |
 | --- | --- | --- | --- |
-| Presto 0.296 | Base set 36, Cube's PrestoDB dialect 19 | None | Ninety-four cases, SQL equal |
+| Presto 0.296 | Base set 36, Cube's PrestoDB dialect 19 | None | Ninety-six cases, SQL equal |
 | Doris 2.1.8 | Cube has no Doris dialect. Base set 34, Cube's MySQL dialect 7 | 9: time zone conversion, truncation, timestamp casts, interval arithmetic, period from an origin, approximate distinct | Nothing to compare with; accepted by execution only |
-| Druid 26.0 | Base set 40, Cube's Druid dialect 7, Cube's MySQL dialect 1 (the time series) | 5: interval literal, period from an origin, approximate distinct, equality merge key, rolling window. Two more rewrite an upstream template: the merging `select` and the time series | Of ninety-one cases, sixty-one equal; three Cube Core refuses; twenty-seven its SQL fails on Druid |
+| Druid 26.0 | Base set 40, Cube's Druid dialect 7, Cube's MySQL dialect 1 (the time series) | 5: interval literal, period from an origin, approximate distinct, equality merge key, rolling window. Two more rewrite an upstream template: the merging `select` and the time series | Of ninety-two cases, sixty-one equal; three Cube Core refuses; twenty-eight its SQL fails on Druid |
 
 **What the kernel writes itself on Druid**, where Cube Core's Druid dialect gives nothing or gives SQL that does not run:
 
@@ -401,8 +401,8 @@ Dependencies point one way: the semantic layer calls the kernel. Search and cont
 | --- | --- | --- |
 | Golden cases | "Model + query → SQL" stored per dialect; a change needs human review | Every pull request |
 | Determinism | The same case compiled once each by several processes | Every pull request |
-| Comparison with Cube Core | The same model and query given to Cube Core at the release of the pin; SQL and parameters compared, and Cube's SQL executed | Presto: ninety-four equal. Druid, in the same run as its execution: sixty-one equal, three refused, twenty-seven different and rejected by the engine |
-| Real engines, in containers | SQL compiled live runs on pinned Presto, Doris and Druid and is compared row by row with expected results worked out by hand | Presto 94 of 94, Doris 94 of 94, Druid 91 of 91 |
+| Comparison with Cube Core | The same model and query given to Cube Core at the release of the pin; SQL and parameters compared, and Cube's SQL executed | Presto: ninety-six equal. Druid, in the same run as its execution: sixty-one equal, three refused, twenty-eight different and rejected by the engine |
+| Real engines, in containers | SQL compiled live runs on pinned Presto, Doris and Druid and is compared row by row with expected results worked out by hand | Presto 96 of 96, Doris 96 of 96, Druid 92 of 92 |
 | Validator | For each baseline constraint, a model built to break it | Every one is rejected, with the issue located at the field |
 | Access filters | A user filter with an "or" group plus security filters | The security conditions are always at the top-level "and" position |
 | A caller's path | The Java and the Python client each drive one example: compile through the service, execute on Presto, check the answers | Every relevant pull request |

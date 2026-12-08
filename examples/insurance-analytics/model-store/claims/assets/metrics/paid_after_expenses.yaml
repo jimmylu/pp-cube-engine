@@ -1,0 +1,5 @@
+id: paid_after_expenses
+version: 1
+name: Paid after expenses
+definition: Paid losses less claim expenses. Where no expense was paid, nothing is taken off.
+owner: claims-analytics

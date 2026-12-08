@@ -1176,6 +1176,37 @@ GROUP BY 1
 ORDER BY  1  ASC
 -- parameters: []
 
+-- sl_paid_growth_by_line
+ WITH 
+cte_0 AS (  SELECT "product_rows".line_of_business "paid_claims__line_of_business", DATE_TRUNC('year', CAST(TIME_FORMAT("payment_rows".__time, 'yyyy-MM-dd HH:mm:ss', 'UTC') AS TIMESTAMP)) "paid_claims__paid_at_year", sum("payment_rows".paid_amount) "payment_rows__paid" 
+  FROM  (SELECT * FROM druid.ins_claim_payment WHERE paid_amount >= 100)  AS "payment_rows"
+  LEFT JOIN  druid.ins_claim  AS "claim_rows" ON "payment_rows".claim_id = "claim_rows".claim_id
+  LEFT JOIN  druid.ins_policy  AS "policy_rows" ON "claim_rows".policy_id = "policy_rows".policy_id
+  LEFT JOIN  druid.ins_product  AS "product_rows" ON "policy_rows".product_cd = "product_rows".product_cd
+  WHERE ("payment_rows".__time >= TIME_PARSE(?) AND "payment_rows".__time <= TIME_PARSE(?))
+  GROUP BY 1, 2
+  ORDER BY  2  ASC),
+cte_1 AS (  SELECT "product_rows".line_of_business "paid_claims__line_of_business", DATE_TRUNC('year', CAST(TIME_FORMAT((("payment_rows".__time + INTERVAL '1' YEAR)), 'yyyy-MM-dd HH:mm:ss', 'UTC') AS TIMESTAMP)) "paid_claims__paid_at_year", sum("payment_rows".paid_amount) "payment_rows__paid" 
+  FROM  (SELECT * FROM druid.ins_claim_payment WHERE paid_amount >= 100)  AS "payment_rows"
+  LEFT JOIN  druid.ins_claim  AS "claim_rows" ON "payment_rows".claim_id = "claim_rows".claim_id
+  LEFT JOIN  druid.ins_policy  AS "policy_rows" ON "claim_rows".policy_id = "policy_rows".policy_id
+  LEFT JOIN  druid.ins_product  AS "product_rows" ON "policy_rows".product_cd = "product_rows".product_cd
+  WHERE ((("payment_rows".__time + INTERVAL '1' YEAR)) >= TIME_PARSE(?) AND (("payment_rows".__time + INTERVAL '1' YEAR)) <= TIME_PARSE(?))
+  GROUP BY 1, 2
+  ORDER BY  2  ASC),
+cte_2 AS (  SELECT "fk_aggregate"."paid_claims__line_of_business" "paid_claims__line_of_business", "fk_aggregate"."paid_claims__paid_at_year" "paid_claims__paid_at_year", "fk_aggregate"."payment_rows__paid" "payment_rows__m_paid_growth__prior_shifted" 
+  FROM  cte_1  AS "fk_aggregate"),
+cte_3 AS (  SELECT "full_aggregate"."paid_claims__line_of_business" "paid_claims__line_of_business", "full_aggregate"."paid_claims__paid_at_year" "paid_claims__paid_at_year", ("full_aggregate"."payment_rows__paid" - COALESCE("full_aggregate"."payment_rows__m_paid_growth__prior_shifted", 0)) "payment_rows__m_paid_growth" 
+  FROM (SELECT COALESCE("q_l"."paid_claims__line_of_business", "q_r"."paid_claims__line_of_business") "paid_claims__line_of_business", COALESCE("q_l"."paid_claims__paid_at_year", "q_r"."paid_claims__paid_at_year") "paid_claims__paid_at_year", MAX("q_l"."payment_rows__paid") "payment_rows__paid", MAX("q_r"."payment_rows__m_paid_growth__prior_shifted") "payment_rows__m_paid_growth__prior_shifted" 
+  FROM  cte_0  AS "q_l"
+  FULL JOIN  cte_2  AS "q_r" ON ("q_l"."paid_claims__line_of_business" = "q_r"."paid_claims__line_of_business") AND ("q_l"."paid_claims__paid_at_year" = "q_r"."paid_claims__paid_at_year")
+  GROUP BY 1, 2) AS "full_aggregate")
+SELECT "fk_aggregate"."paid_claims__line_of_business" "paid_claims__line_of_business", "fk_aggregate"."paid_claims__paid_at_year" "paid_claims__paid_at_year", "fk_aggregate"."payment_rows__m_paid_growth" "paid_claims__m_paid_growth" 
+FROM  cte_3  AS "fk_aggregate"
+GROUP BY 1, 2, 3
+ORDER BY  1  ASC
+-- parameters: ["2026-01-01T00:00:00.000Z", "2026-12-31T23:59:59.999Z", "2026-01-01T00:00:00.000Z", "2026-12-31T23:59:59.999Z"]
+
 -- security_on_projected_view
 SELECT "product_rows".line_of_business "paid_claims__line_of_business", sum("payment_rows".paid_amount) "paid_claims__m_paid" 
 FROM  (SELECT * FROM druid.ins_claim_payment WHERE paid_amount >= 100)  AS "payment_rows"

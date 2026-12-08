@@ -1,0 +1,15 @@
+id: tm_paid_net_of_expenses
+version: 1
+implements: { metric: paid_net_of_expenses, version: 1 }
+view: claims_overview
+type: derived
+expr: paid - expenses
+inputs:
+  - { name: paid_total, alias: paid }
+  - name: paid_total
+    alias: expenses
+    filter:
+      - { member: payment_type, operator: equals, values: [EXPENSE] }
+    fill_nulls_with: 0
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

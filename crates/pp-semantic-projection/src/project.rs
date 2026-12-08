@@ -5,7 +5,7 @@
 //! measures beside it where an input is filtered or shifted in time. A helper
 //! is in no view, so no caller can ask for it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pp_cube_model as cube;
 use pp_cube_model::validate_model;
@@ -594,12 +594,18 @@ impl Projector<'_> {
                         None => return Ok(None),
                     }
                 }
+                // The first tier holds that only the numerator may count as zero.
+                let above = reference(&root.cube, &operands[0].cube, &operands[0].name);
                 let mut ratio = measure(
                     id,
                     cube::MeasureType::Number,
                     Some(format!(
                         "{} / NULLIF({}, 0)",
-                        reference(&root.cube, &operands[0].cube, &operands[0].name),
+                        if numerator.fills_nulls {
+                            or_zero(&above)
+                        } else {
+                            above
+                        },
                         reference(&root.cube, &operands[1].cube, &operands[1].name)
                     )),
                 );
@@ -617,6 +623,11 @@ impl Projector<'_> {
                     return Ok(None);
                 };
                 let mut operands = BTreeMap::new();
+                let filled: BTreeSet<&str> = inputs
+                    .iter()
+                    .filter(|input| input.fills_nulls)
+                    .map(Input::alias)
+                    .collect();
                 for (index, input) in inputs.iter().enumerate() {
                     let alias = input.alias();
                     match self.prepare(
@@ -636,7 +647,7 @@ impl Projector<'_> {
                 let mut derived = measure(
                     id,
                     cube::MeasureType::Number,
-                    Some(render(parsed, &root.cube, &operands)),
+                    Some(render(parsed, &root.cube, &operands, &filled)),
                 );
                 let multi_stage = operands.values().any(|operand| operand.multi_stage);
                 derived.multi_stage = multi_stage.then_some(true);
@@ -662,22 +673,42 @@ fn over_time(catalogue: &Catalogue, metric: &TechnicalMetric) -> bool {
         })
 }
 
+/// A member, or zero where it has no value. Every engine has `COALESCE`.
+fn or_zero(member: &str) -> String {
+    format!("COALESCE({member}, 0)")
+}
+
 /// An expression as SQL over references. Every operation is parenthesized,
 /// and a division by zero gives no value instead of an error.
-fn render(expr: &Expr, from: &str, operands: &BTreeMap<String, Operand>) -> String {
+fn render(
+    expr: &Expr,
+    from: &str,
+    operands: &BTreeMap<String, Operand>,
+    filled: &BTreeSet<&str>,
+) -> String {
     match expr {
         Expr::Number(number) => number.clone(),
         Expr::Name(name) => operands
             .get(name)
-            .map(|operand| reference(from, &operand.cube, &operand.name))
+            .map(|operand| {
+                let member = reference(from, &operand.cube, &operand.name);
+                if filled.contains(name.as_str()) {
+                    or_zero(&member)
+                } else {
+                    member
+                }
+            })
             .unwrap_or_default(),
-        Expr::Negate(inner) => format!("(-{})", render(inner, from, operands)),
+        Expr::Negate(inner) => format!("(-{})", render(inner, from, operands, filled)),
         Expr::Binary {
             operation,
             left,
             right,
         } => {
-            let (left, right) = (render(left, from, operands), render(right, from, operands));
+            let (left, right) = (
+                render(left, from, operands, filled),
+                render(right, from, operands, filled),
+            );
             match operation {
                 Operation::Add => format!("({left} + {right})"),
                 Operation::Subtract => format!("({left} - {right})"),

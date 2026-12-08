@@ -1,0 +1,11 @@
+id: m_paid_growth
+version: 1
+implements: { metric: paid_growth, version: 1 }
+view: paid_claims
+type: derived
+expr: paid - prior
+inputs:
+  - paid
+  - { name: paid, alias: prior, offset_window: 1 year, fill_nulls_with: 0 }
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

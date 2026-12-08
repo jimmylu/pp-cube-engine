@@ -1,0 +1,13 @@
+id: tm_expenses_per_claim
+version: 1
+implements: { metric: expenses_per_claim, version: 1 }
+view: claims_overview
+type: ratio
+numerator:
+  name: paid_total
+  filter:
+    - { member: payment_type, operator: equals, values: [EXPENSE] }
+  fill_nulls_with: 0
+denominator: claim_count
+agg_time_dimension: paid_at
+profile: { grain: detail, freshness: daily, exactness: exact, role: primary }

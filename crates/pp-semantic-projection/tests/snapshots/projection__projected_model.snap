@@ -81,6 +81,18 @@ cubes:
       business_metric: expense_share
       technical_metric: tm_expense_share
       version: 1
+  - name: tm_expenses_per_claim__numerator_filtered
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{CUBE}.payment_type = ''EXPENSE'''
+  - name: tm_expenses_per_claim
+    type: number
+    sql: COALESCE({tm_expenses_per_claim__numerator_filtered}, 0) / NULLIF({claims.claim_count}, 0)
+    meta:
+      business_metric: expenses_per_claim
+      technical_metric: tm_expenses_per_claim
+      version: 1
   - name: tm_expenses_prior_year__filtered
     type: sum
     sql: '{CUBE}.paid_amount'
@@ -166,6 +178,18 @@ cubes:
       technical_metric: tm_paid_growth_annual
       version: 1
     multi_stage: true
+  - name: tm_paid_net_of_expenses__expenses_filtered
+    type: sum
+    sql: '{CUBE}.paid_amount'
+    filters:
+    - sql: '{CUBE}.payment_type = ''EXPENSE'''
+  - name: tm_paid_net_of_expenses
+    type: number
+    sql: ({paid_total} - COALESCE({tm_paid_net_of_expenses__expenses_filtered}, 0))
+    meta:
+      business_metric: paid_net_of_expenses
+      technical_metric: tm_paid_net_of_expenses
+      version: 1
   - name: tm_paid_total
     type: sum
     sql: '{CUBE}.paid_amount'
@@ -310,11 +334,13 @@ views:
     - paid_at
     - payment_type
     - tm_expense_share
+    - tm_expenses_per_claim
     - tm_expenses_prior_year
     - tm_indemnity_severity
     - tm_indemnity_severity_known_cause
     - tm_indemnity_severity_prior_year
     - tm_paid_growth_annual
+    - tm_paid_net_of_expenses
     - tm_paid_total
     - tm_paid_total_fast
     - tm_paid_trailing_year

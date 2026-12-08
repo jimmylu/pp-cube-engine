@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.6, public edition |
+| Version | 0.7, public edition |
 | Date | 2026-12-03 (0.5: 2026-12-01; 0.4: 2026-11-19) |
 | Scope | The compile kernel inside the metric semantic layer: its contract, and the Rust implementation that compiles a query into physical SQL |
 | Contract basis | The Cube (cube.dev) data model and query format |
@@ -35,8 +35,8 @@ Two things changed. The project's scope widened on 2026-12-01 from a compile ker
 2. **The kernel's contract is Cube's model format and query format.** The baseline narrows them and does not extend them. A concept Cube does not have, such as a business metric or a dimension shared across datasets, lives in the layer above and is projected to a valid Cube model. Projection exists and is executed: Cube Core loads a projected model as its own.
 3. **The Rust kernel is "the upstream planner as it is, plus our own adapter layer".** This route is built: both baseline levels are delivered on three engines, `vendor/` is read-only and no upstream line is changed.
 4. **The adapter is this project's own.** 0.4 planned to copy upstream's test fixtures and rework them. That was not done; the fixtures served as a reference for how the interfaces are used, and the repository holds no file copied from upstream.
-5. **Both baseline levels are delivered.** Of ninety-four shared execution cases, Presto 0.296 and Doris 2.1.8 execute all; Druid 26.0 executes ninety-one and refuses the other three, ungrouped queries, by name.
-6. **Agreement with Cube Core is "equal, or better with evidence".** On Presto the SQL of all ninety-four cases equals Cube Core 1.8.28 but for its default row limit. On Druid sixty-one are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-seven. Those twenty-seven are the kernel's own, and every run checks the claim against Cube Core and Druid.
+5. **Both baseline levels are delivered.** Of ninety-six shared execution cases, Presto 0.296 and Doris 2.1.8 execute all; Druid 26.0 executes ninety-two and refuses the other four by name: three ungrouped queries, and one that gives a zero where a filtered sum has no value, which Druid's planner drops.
+6. **Agreement with Cube Core is "equal, or better with evidence".** On Presto the SQL of all ninety-six cases equals Cube Core 1.8.28 but for its default row limit. On Druid sixty-one are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-eight. Those twenty-eight are the kernel's own, and every run checks the claim against Cube Core and Druid.
 7. **The kernel compiles and does not execute.** Execution is designed to be in this project, in the semantic layer's execution component, never in the kernel. It is not built: today a caller executes the SQL, as the example and the integration kit do.
 
 ## 1 Order and scope
@@ -95,9 +95,9 @@ The findings above are from before the kernel was built and are kept as the basi
 
 | Finding | How it is verified |
 | --- | --- |
-| The dialect templates work on three engines | Ninety-four shared execution cases are compiled live and executed on disposable Presto 0.296, Doris 2.1.8 and Druid 26.0.0, and compared row by row with expected results |
-| Output agrees with Cube Core | The same model and query go to Cube Core 1.8.28, the release of the pinned commit. On Presto, SQL and parameters are equal for all ninety-four cases but for the `LIMIT 10000` Cube's API layer adds |
-| On Druid the kernel can do more than Cube Core | Cube Core refuses three cases and writes SQL Druid rejects for twenty-seven. A case states the relation, and the check verifies it every run (kernel design 6.3) |
+| The dialect templates work on three engines | Ninety-six shared execution cases are compiled live and executed on disposable Presto 0.296, Doris 2.1.8 and Druid 26.0.0, and compared row by row with expected results |
+| Output agrees with Cube Core | The same model and query go to Cube Core 1.8.28, the release of the pinned commit. On Presto, SQL and parameters are equal for all ninety-six cases but for the `LIMIT 10000` Cube's API layer adds |
+| On Druid the kernel can do more than Cube Core | Cube Core refuses three cases and writes SQL Druid rejects for twenty-eight. A case states the relation, and the check verifies it every run (kernel design 6.3) |
 | It builds on Linux and aarch64 | The whole test suite, goldens included, runs on aarch64; the image is built for amd64 and arm64 |
 | Output is deterministic | Every golden case is compiled by several processes and compared |
 | A domain scenario works | A property-insurance model of nine cubes and two views: of thirty-three business questions twenty-six compile, fifteen of them executed on the engines |
@@ -222,7 +222,7 @@ Where the kernel differs from Cube on purpose, as the guide lists for callers:
 
 | Level | Features | Presto 0.296 | Doris 2.1.8 | Druid 26.0 |
 | --- | --- | --- | --- | --- |
-| **B0** | Single-cube aggregates; filtered measures; `number` formulas | Delivered | Delivered | Delivered |
+| **B0** | Single-cube aggregates; filtered measures; `number` formulas | Delivered | Delivered | Delivered; a formula that gives another value where a filtered sum has none is **refused**: Druid's planner drops it |
 | **B0** | Dimensions and filters through `many_to_one` and `one_to_one` joins; every filter operator; segments; time range and granularity; order and paging | Delivered | Delivered | Delivered |
 | **B1** | Measures of several cubes; sums over rows a join repeats | Delivered | Delivered | Delivered, written differently from Cube |
 | **B1** | `time_shift` | Delivered; weeks and quarters refused | Delivered | Delivered; weeks and quarters refused |

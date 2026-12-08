@@ -1074,3 +1074,67 @@ fn a_baseline_holds_expected_values_by_period_and_slice() {
     );
     assert_issue(&issues, "/baseline/source", "format");
 }
+
+// scenario: P1-META-016
+#[test]
+fn an_input_of_a_calculation_may_count_as_zero_and_nothing_else_may() {
+    // Written on an input of a derived metric and on a numerator.
+    let net = load_value(
+        AssetKind::TechnicalMetric,
+        &example(AssetKind::TechnicalMetric, "tm_paid_net_of_expenses"),
+    )
+    .unwrap();
+    let Asset::TechnicalMetric(net) = net else {
+        panic!("a technical metric");
+    };
+    let inputs = net.calculation.inputs();
+    assert!(!inputs[0].fills_nulls, "what is not said is not so");
+    assert!(inputs[1].fills_nulls);
+    let per_claim = load_value(
+        AssetKind::TechnicalMetric,
+        &example(AssetKind::TechnicalMetric, "tm_expenses_per_claim"),
+    )
+    .unwrap();
+    let Asset::TechnicalMetric(per_claim) = per_claim else {
+        panic!("a technical metric");
+    };
+    let inputs = per_claim.calculation.inputs();
+    assert!(inputs[0].fills_nulls && !inputs[1].fills_nulls);
+
+    // Zero is the only value there is.
+    for (value, rule) in [
+        (json!(1), "value"),
+        (json!(-1), "value"),
+        (json!(0.5), "value"),
+        (json!("0"), "type"),
+        (json!(true), "type"),
+    ] {
+        let issues = issues_after(
+            AssetKind::TechnicalMetric,
+            "tm_paid_net_of_expenses",
+            |document| document["inputs"][1]["fill_nulls_with"] = value.clone(),
+        );
+        assert_issue(&issues, "/inputs/1/fill_nulls_with", rule);
+        assert_eq!(issues.len(), 1, "{value}: {issues:#?}");
+    }
+
+    // A denominator has no such key: a ratio over nothing has no value.
+    let issues = issues_after(
+        AssetKind::TechnicalMetric,
+        "tm_expenses_per_claim",
+        |document| {
+            document["denominator"] = json!({ "name": "claim_count", "fill_nulls_with": 0 });
+        },
+    );
+    assert_issue(&issues, "/denominator/fill_nulls_with", "unknown_key");
+    assert_eq!(issues.len(), 1, "{issues:#?}");
+    // Nor has a metric that is its input, simple or accumulated: there is no
+    // calculation for a zero to keep.
+    for name in ["tm_paid_total", "tm_paid_year_to_date"] {
+        let issues = issues_after(AssetKind::TechnicalMetric, name, |document| {
+            document["input"] = json!({ "name": "paid_total", "fill_nulls_with": 0 });
+        });
+        assert_issue(&issues, "/input/fill_nulls_with", "unknown_key");
+        assert_eq!(issues.len(), 1, "{name}: {issues:#?}");
+    }
+}

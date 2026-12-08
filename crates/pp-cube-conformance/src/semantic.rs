@@ -1,7 +1,7 @@
 //! Cases on a model that nobody wrote: it is projected from semantic assets.
 //!
 //! The assets in `fixtures/assets` describe four tables of the insurance
-//! fixture as datasets, a view over them and eight technical metrics. Their
+//! fixture as datasets, a view over them and ten technical metrics. Their
 //! projection is part of the model every case is compiled against, so the
 //! engine tiers execute it, and Cube Core is given it, like any other model.
 //! Expected rows are computed from the fixture rows by hand.
@@ -25,12 +25,14 @@ pub const ASSETS: &[(AssetKind, &str, &str)] = assets![
     Dataset "datasets" ["claim_rows", "payment_rows", "policy_rows", "product_rows"],
     View "views" ["paid_claims"],
     BusinessMetric "metrics" [
-        "collision_paid", "indemnity_severity", "paid_change", "paid_losses",
-        "paid_net_of_expenses", "paid_per_claim", "paid_prior_year", "paid_year_to_date",
+        "collision_paid", "indemnity_severity", "paid_after_expenses", "paid_change",
+        "paid_growth", "paid_losses", "paid_net_of_expenses", "paid_per_claim",
+        "paid_prior_year", "paid_year_to_date",
     ],
     TechnicalMetric "technical-metrics" [
         "m_collision_paid", "m_indemnity_severity", "m_net_of_expenses", "m_paid",
-        "m_paid_change", "m_paid_per_claim", "m_paid_prior_year", "m_paid_ytd",
+        "m_paid_after_expenses", "m_paid_change", "m_paid_growth", "m_paid_per_claim",
+        "m_paid_prior_year", "m_paid_ytd",
     ],
 ];
 
@@ -170,6 +172,31 @@ pub fn cases() -> Vec<Declared> {
                 "paid_claims__m_collision_paid",
             ],
             r#"[["LIABILITY",null],["MOTOR",1200],["PROPERTY",null]]"#,
+        ),
+        // The same difference with the expenses counting as zero where there
+        // are none: property keeps what was paid.
+        case(
+            "sl_paid_after_expenses_by_line",
+            &by_line("m_paid_after_expenses", &format!(",{IN_2026}")),
+            "",
+            &[
+                "paid_claims__line_of_business",
+                "paid_claims__m_paid_after_expenses",
+            ],
+            r#"[["LIABILITY",3000],["MOTOR",4500],["PROPERTY",300]]"#,
+        ),
+        // The year against the year before, a year with nothing paid counting
+        // as zero: liability and property grow by all they paid.
+        case(
+            "sl_paid_growth_by_line",
+            &by_line("m_paid_growth", &format!(",{YEAR_2026}")),
+            "",
+            &[
+                "paid_claims__line_of_business",
+                "paid_claims__paid_at_year",
+                "paid_claims__m_paid_growth",
+            ],
+            r#"[["LIABILITY",{"timestamp":"2026-01-01T00:00:00"},3400],["MOTOR",{"timestamp":"2026-01-01T00:00:00"},4050],["PROPERTY",{"timestamp":"2026-01-01T00:00:00"},300]]"#,
         ),
         // A security filter on a member of the view narrows the metric.
         case(

@@ -169,6 +169,8 @@ pub enum Effective {
     Operand(Operand),
     Number(String),
     Negate(Box<Effective>),
+    /// What is inside, or zero where it has no value.
+    OrZero(Box<Effective>),
     Binary {
         operation: Operation,
         left: Box<Effective>,
@@ -181,7 +183,7 @@ impl Effective {
         match self {
             Effective::Operand(operand) => change(operand),
             Effective::Number(_) => true,
-            Effective::Negate(inner) => inner.each_operand(change),
+            Effective::Negate(inner) | Effective::OrZero(inner) => inner.each_operand(change),
             Effective::Binary { left, right, .. } => {
                 left.each_operand(change) && right.each_operand(change)
             }
@@ -190,7 +192,7 @@ impl Effective {
 
     fn nested(&self) -> String {
         match self {
-            Effective::Binary { .. } => format!("({self})"),
+            Effective::Binary { .. } | Effective::OrZero(_) => format!("({self})"),
             other => other.to_string(),
         }
     }
@@ -202,6 +204,7 @@ impl fmt::Display for Effective {
             Effective::Operand(operand) => operand.fmt(f),
             Effective::Number(number) => f.write_str(number),
             Effective::Negate(inner) => write!(f, "-{}", inner.nested()),
+            Effective::OrZero(inner) => write!(f, "{} or 0", inner.nested()),
             Effective::Binary {
                 operation,
                 left,
@@ -244,6 +247,8 @@ pub enum DifferenceKind {
     Filter,
     Offset,
     Window,
+    /// One counts as zero where it has no value, and the other has none there.
+    Fill,
     /// Counted by another time.
     Time,
     /// An aggregate of another dataset. Whether it is the same quantity
@@ -266,6 +271,7 @@ impl DifferenceKind {
             DifferenceKind::Filter => "filter",
             DifferenceKind::Offset => "offset",
             DifferenceKind::Window => "window",
+            DifferenceKind::Fill => "fill",
             DifferenceKind::Time => "time",
             DifferenceKind::Source => "source",
         }
@@ -352,7 +358,26 @@ fn compare_exprs(primary: &Effective, this: &Effective, out: &mut Vec<Difference
     match (primary, this) {
         (Effective::Operand(a), Effective::Operand(b)) => compare_operands(a, b, out),
         (Effective::Number(a), Effective::Number(b)) if a == b => {}
-        (Effective::Negate(a), Effective::Negate(b)) => compare_exprs(a, b, out),
+        (Effective::Negate(a), Effective::Negate(b))
+        | (Effective::OrZero(a), Effective::OrZero(b)) => compare_exprs(a, b, out),
+        // One of the two counts as zero here: that is one difference, and
+        // what is counted is compared as it would be without it.
+        (Effective::OrZero(a), b) => {
+            out.push(Difference {
+                kind: DifferenceKind::Fill,
+                primary: format!("0 where {} has no value", a.nested()),
+                this: NONE.to_owned(),
+            });
+            compare_exprs(a, b, out);
+        }
+        (a, Effective::OrZero(b)) => {
+            out.push(Difference {
+                kind: DifferenceKind::Fill,
+                primary: NONE.to_owned(),
+                this: format!("0 where {} has no value", b.nested()),
+            });
+            compare_exprs(a, b, out);
+        }
         (
             Effective::Binary {
                 operation: a,
@@ -467,6 +492,9 @@ impl Catalogue {
             operand.offsets.extend(input.offset_window);
             true
         });
+        if input.fills_nulls {
+            expr = Effective::OrZero(Box::new(expr));
+        }
         Some(expr)
     }
 

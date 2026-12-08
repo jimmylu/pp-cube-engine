@@ -120,6 +120,58 @@ fn druid_refuses_by_name_what_it_cannot_answer() {
     ));
 }
 
+// scenario: B1-DRUID-004
+#[test]
+fn druid_refuses_another_value_where_a_filtered_sum_has_none() {
+    // Druid 26 runs `COALESCE(sum(CASE WHEN … END), 0)` and gives no value
+    // where no row is admitted: its planner drops the COALESCE.
+    const MODEL: &str = r#"
+cubes:
+  - name: sales
+    sql_table: dw.sales_dtl
+    data_source: warehouse
+    dimensions:
+      - { name: sale_id, sql: "{CUBE}.sale_id", type: number, primary_key: true }
+      - { name: channel_cd, sql: "{CUBE}.channel_cd", type: string }
+    measures:
+      - { name: amount, type: sum, sql: "{CUBE}.amount" }
+      - name: web_amount
+        type: sum
+        sql: "{CUBE}.amount"
+        filters:
+          - sql: "{CUBE}.channel_cd = 'WEB'"
+      - { name: top_web, type: max, sql: "{CUBE}.amount", filters: [{ sql: "{CUBE}.channel_cd = 'WEB'" }] }
+      - { name: other_amount, type: number, sql: "{amount} - COALESCE({web_amount}, 0)" }
+      - { name: amount_or_zero, type: number, sql: "COALESCE({amount}, 0)" }
+      - { name: top_web_or_zero, type: number, sql: "COALESCE({top_web}, 0)" }
+"#;
+    let by_channel = |measure: &str| {
+        format!(r#"{{"measures": ["sales.{measure}"], "dimensions": ["sales.channel_cd"]}}"#)
+    };
+    match druid(MODEL, &by_channel("other_amount")) {
+        Err(CompileError::Unsupported(message)) => assert_eq!(
+            message,
+            "The query gives another value where a filtered sum has none, which druid does not \
+             support: its planner drops the replacement and the answer has no value there"
+        ),
+        other => panic!("expected Unsupported, got {other:?}"),
+    }
+    // The other dialects compile it, with the replacement in the statement.
+    for dialect in [DialectId::Presto, DialectId::Doris] {
+        let compiled = compile_in(MODEL, dialect, &by_channel("other_amount")).unwrap();
+        assert!(
+            compiled.sql.contains("COALESCE(sum(CASE WHEN"),
+            "{}",
+            compiled.sql
+        );
+    }
+    // A sum that is not filtered and a filtered maximum keep their replacement
+    // on Druid, and so are compiled; so is the filtered sum by itself.
+    for measure in ["amount_or_zero", "top_web_or_zero", "web_amount"] {
+        assert!(druid(MODEL, &by_channel(measure)).is_ok(), "{measure}");
+    }
+}
+
 // scenario: B1-DRUID-001
 #[test]
 fn druid_estimates_distinct_counts_and_groups_by_declared_granularities() {

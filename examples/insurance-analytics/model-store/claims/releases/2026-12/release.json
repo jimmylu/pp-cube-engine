@@ -61,8 +61,20 @@
       "version": 1
     },
     {
+      "digest": "sha256:b40e2d5c4c756dd13ad6c94edaa915196935048d404b59bcf0dbee5601a7d29a",
+      "id": "paid_after_expenses",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
       "digest": "sha256:49a40575e0cd7ba808c45258cb68db6c1bf9ebf1f6392456e630bf50c367952e",
       "id": "paid_change",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:33bc5b2df8afaadbbc2aa2009d369fafe562f872742b67dc48aee5137cc78117",
+      "id": "paid_growth",
       "kind": "metrics",
       "version": 1
     },
@@ -121,8 +133,20 @@
       "version": 1
     },
     {
+      "digest": "sha256:4497073b96503addb1353b6766b8f48a12acfa3689bdd785482d8e7e3128dbd7",
+      "id": "m_paid_after_expenses",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
       "digest": "sha256:f603644b08bd8cfb81f0ef4cf71dffa43a7af49f39f841a5c2bf2ad088b06988",
       "id": "m_paid_change",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:17f75234c4357baef10b7b5a562ead7428f82dd59e387e6fa5faafdbbd49e4ed",
+      "id": "m_paid_growth",
       "kind": "technical-metrics",
       "version": 1
     },
@@ -152,12 +176,12 @@
     }
   ],
   "bindings": {
-    "digest": "sha256:a2458718480126accbb41f85ad52ded3b34c5792d644169197844f983b271a3f",
+    "digest": "sha256:8dd77d1292d1c0c034e359a6d2a942a687d55788a7fb4a9751443a710e8f3a17",
     "path": "bindings.json"
   },
   "checks": null,
   "model": {
-    "digest": "sha256:755040957543ee8abc33eb0920d1230a725b08d7f6f765b78f6ca44dcaea9252",
+    "digest": "sha256:d0d80b482091b4ec2530809cd538a85e459ae222cfc068db29c68ea28d42d285",
     "path": "models/2026-12"
   },
   "schema": 1,

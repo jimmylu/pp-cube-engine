@@ -218,6 +218,15 @@ pub fn plan(
             dialect.name()
         )));
     }
+    // The engine would run this and answer without the other value: say so
+    // rather than hand over SQL whose answer is not what it says.
+    if dialect.refuses("zero-for-filtered-sum") && replaces_a_filtered_sum(&sql) {
+        return Err(PlanError::Unsupported(format!(
+            "The query gives another value where a filtered sum has none, which {} does not \
+             support: its planner drops the replacement and the answer has no value there",
+            dialect.name()
+        )));
+    }
     if query.ungrouped == Some(true) && sql.trim_start().starts_with("WITH") {
         return Err(PlanError::Unsupported(
             "An ungrouped query cannot take measures that need an aggregation of their own: \
@@ -232,6 +241,70 @@ pub fn plan(
         columns,
         used_cubes,
     })
+}
+
+/// Whether a statement asks for another value where a sum of the rows a
+/// condition admits has none: `COALESCE`, `NVL` or `IFNULL` whose first
+/// argument is `sum(CASE WHEN …`, as the planner writes a filtered sum, in
+/// any case and spacing and through any parentheses.
+fn replaces_a_filtered_sum(sql: &str) -> bool {
+    let text = sql.to_ascii_lowercase();
+    let text = text.as_str();
+    /// What follows spacing, and with `grouping` any opening parentheses.
+    fn after(text: &str, grouping: bool) -> &str {
+        text.trim_start_matches(|letter: char| {
+            letter.is_whitespace() || (grouping && letter == '(')
+        })
+    }
+    /// What follows `word` and the parenthesis that opens its arguments.
+    fn call<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+        after(text, false)
+            .strip_prefix(word)
+            .and_then(|rest| after(rest, false).strip_prefix('('))
+    }
+    ["coalesce", "nvl", "ifnull"].iter().any(|function| {
+        text.match_indices(function).any(|(at, _)| {
+            // The name is a whole word, not the end of another.
+            let whole = text[..at]
+                .chars()
+                .next_back()
+                .is_none_or(|before| !(before.is_ascii_alphanumeric() || before == '_'));
+            whole
+                && call(&text[at..], function)
+                    .and_then(|first| call(after(first, true), "sum"))
+                    .and_then(|summed| after(summed, true).strip_prefix("case"))
+                    .is_some_and(|rest| {
+                        rest.starts_with(char::is_whitespace)
+                            && after(rest, false).starts_with("when")
+                    })
+        })
+    })
+}
+
+// scenario: B1-DRUID-004
+#[test]
+fn a_replacement_for_a_filtered_sum_is_found_as_the_planner_writes_it() {
+    for sql in [
+        "SELECT COALESCE(sum(CASE WHEN (\"t\".kind = 'A') THEN \"t\".amount END), 0) \"m\"",
+        "select a - coalesce( ( sum( case   when (x = 1) then y end ) ), 0 )",
+        "SELECT NVL(SUM(CASE WHEN x THEN y END), 0)",
+        "SELECT ifnull(sum(\n  CASE WHEN x THEN y END), 0)",
+    ] {
+        assert!(replaces_a_filtered_sum(sql), "{sql}");
+    }
+    for sql in [
+        // A sum that is not filtered, another aggregate, and a column of a
+        // statement before: these keep their replacement on the engine.
+        "SELECT COALESCE(sum(\"t\".amount), 0)",
+        "SELECT COALESCE(max(CASE WHEN x THEN y END), 0)",
+        "SELECT COALESCE(\"q_1\".\"t__m_shifted\", 0)",
+        "SELECT sum(CASE WHEN x THEN y END)",
+        // The filtered sum is the replacement, not what is replaced.
+        "SELECT COALESCE(\"a\", sum(CASE WHEN x THEN y END))",
+        "SELECT my_coalesce(sum(CASE WHEN x THEN y END), 0)",
+    ] {
+        assert!(!replaces_a_filtered_sum(sql), "{sql}");
+    }
 }
 
 // scenario: B0-RESULT-002

@@ -47,7 +47,7 @@ fn changed(mut files: Vec<AssetFile>, path: &str, from: &str, to: &str) -> Vec<A
 
 /// The assets pass every check, and each kind of fault in them is found by
 /// the check that is for it.
-fn checks_hold_and_find(files: Vec<AssetFile>, connections: &Connections) {
+fn checks_hold_and_find(files: Vec<AssetFile>, connections: &Connections, not_asked: &[&str]) {
     let reported = checked(&files, connections);
     let report = Report::new(assets_digest(&files), period(), reported);
     let not_passed: Vec<_> = report
@@ -55,8 +55,30 @@ fn checks_hold_and_find(files: Vec<AssetFile>, connections: &Connections) {
         .iter()
         .filter(|check| check.outcome != Outcome::Passed)
         .collect();
-    assert!(report.all_passed(), "{not_passed:#?}");
-    assert_eq!(report.passed, 17);
+    // What the engine cannot be asked is not run, with the reason, and is
+    // never taken as passed; everything else holds.
+    assert_eq!(
+        not_passed
+            .iter()
+            .map(|check| (check.id.as_str(), check.outcome))
+            .collect::<Vec<_>>(),
+        not_asked
+            .iter()
+            .map(|id| (*id, Outcome::NotRun))
+            .collect::<Vec<_>>(),
+        "{not_passed:#?}"
+    );
+    for check in &not_passed {
+        assert!(
+            check
+                .detail
+                .contains("another value where a filtered sum has none"),
+            "{}",
+            check.detail
+        );
+    }
+    assert_eq!(report.all_passed(), not_asked.is_empty());
+    assert_eq!(report.passed, 19 - not_asked.len());
 
     let found = |files: Vec<AssetFile>, kind: CheckKind| -> Reported {
         let reported = checked(&files, connections);
@@ -140,7 +162,7 @@ fn checks_hold_and_find(files: Vec<AssetFile>, connections: &Connections) {
 #[ignore = "needs a running Presto with the fixture loaded; see the top of this file"]
 fn the_checks_hold_on_presto_and_find_each_fault() {
     let connections = connections("PPCUBE_PRESTO_URL", "presto", "    catalog: memory\n");
-    checks_hold_and_find(support::assets(), &connections);
+    checks_hold_and_find(support::assets(), &connections, &[]);
 }
 
 // scenario: P1-CHK-006
@@ -160,5 +182,12 @@ fn the_checks_hold_on_druid_and_find_each_fault() {
             file
         })
         .collect();
-    checks_hold_and_find(files, &connections);
+    // Druid drops the zero of a filtered sum; the kernel refuses the statement,
+    // so that metric's dry run is not run and a release that requires the
+    // checks is not made on Druid with it.
+    checks_hold_and_find(
+        files,
+        &connections,
+        &["dry_run:technical-metrics/m_paid_after_expenses"],
+    );
 }
