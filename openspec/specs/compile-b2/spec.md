@@ -29,8 +29,8 @@ The kernel SHALL return unsupported without SQL, naming what it refuses, for a m
 - **WHEN** a query takes a rolling window of the channel budget, or the budget shifted by a day, by a sales category with a time dimension, on Presto and on Doris
 - **THEN** each returns unsupported without SQL, naming the measure and the repeated rows
 #### Scenario: B2-JOIN-003 A dialect that does not admit the join
-- **WHEN** Druid compiles a query that needs the one_to_many join, and a query that reads one cube and does not need it
-- **THEN** the first returns unsupported naming the join and Druid, and the second compiles
+- **WHEN** a dialect that declares it cannot answer the join compiles a query that needs it, a query that reads one cube and does not need it, and the dialects the kernel ships compile the first query
+- **THEN** the first returns unsupported naming the join and the dialect, the second compiles, and each shipped dialect answers the join
 #### Scenario: B2-JOIN-006 A filter on a count of repeated rows
 - **WHEN** a query filters on the channel count while grouping sales by a category through the one_to_many join
 - **THEN** compilation returns unsupported without SQL, naming the filter member and the count

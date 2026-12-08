@@ -31,7 +31,7 @@ fn doris_manifest_is_stable_and_complete() {
             scenario("B0-DORIS-011"),
             scenario("B2-DORIS-001")
         ),
-        (101, 14, 81, 1, 5)
+        (100, 14, 81, 1, 4)
     );
     let mut names = std::collections::BTreeSet::new();
     for case in cases {
@@ -106,7 +106,7 @@ fn presto_shares_the_doris_cases_and_matches_its_goldens() {
         doris["cases"].as_array().unwrap(),
         presto["cases"].as_array().unwrap(),
     );
-    assert_eq!(presto_cases.len(), 101);
+    assert_eq!(presto_cases.len(), 100);
     assert_eq!(doris_cases.len(), presto_cases.len());
     // Same questions and the same answers on both engines; only SQL and fixtures differ.
     for (doris, presto) in doris_cases.iter().zip(presto_cases) {
@@ -275,19 +275,16 @@ fn druid_manifest_holds_the_cases_its_dialect_compiles_and_lists_the_rest() {
         .map(|c| c["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, compiled);
-    assert_eq!(names.len(), 92);
-    // A join from a dimension's dataset to a fact is admitted on Presto and
-    // Doris only; Druid refuses every case that needs one, by name.
-    let refused_join: Vec<_> = support
-        .iter()
-        .filter(|(name, _)| name.starts_with("one_to_many"))
-        .collect();
-    assert_eq!(refused_join.len(), 5);
-    for (name, outcome) in &refused_join {
-        assert!(
-            outcome.contains("one_to_many") && outcome.contains("druid"),
-            "{name}: {outcome}"
-        );
+    assert_eq!(names.len(), 96);
+    // A join from a dimension's dataset to a fact is answered on the three
+    // engines; the four cases over it are in this manifest.
+    for name in [
+        "one_to_many_count",
+        "one_to_many_fact_measure",
+        "one_to_many_both_sides",
+        "one_to_many_filtered",
+    ] {
+        assert!(names.contains(&name), "{name}");
     }
     assert!(support
         .iter()
@@ -381,7 +378,7 @@ fn only_druid_cases_state_a_relation_to_cube_core_and_only_the_reviewed_ones() {
             || sql.contains("\"rolling_source\"");
         assert_eq!(differs, beyond, "{name}");
     }
-    assert_eq!(stated.len(), 3 + 28);
+    assert_eq!(stated.len(), 3 + 29);
     assert!(sources("presto")["cases"]
         .as_array()
         .unwrap()
@@ -415,21 +412,21 @@ fn the_design_states_the_figures_the_manifests_give() {
         let stated = |relation: &str| cases.iter().filter(|c| c["cube_core"] == relation).count();
         (cases.len(), stated("refuses"), stated("differs"))
     };
-    assert_eq!(count("presto"), (101, 0, 0));
-    assert_eq!(count("doris").0, 101);
+    assert_eq!(count("presto"), (100, 0, 0));
+    assert_eq!(count("doris").0, 100);
     let (druid, refuses, differs) = count("druid");
-    assert_eq!((druid, refuses, differs), (92, 3, 28));
-    assert_eq!(druid - refuses - differs, 61);
+    assert_eq!((druid, refuses, differs), (96, 3, 29));
+    assert_eq!(druid - refuses - differs, 64);
     let read = |name: &str| {
         let path = format!("{}/../../docs/design/{name}", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(path).unwrap()
     };
     let design = read("engine-design.md");
-    assert!(design.contains("Druid 26.0 executes ninety-two and refuses the other nine"));
-    assert!(design.contains("On Druid sixty-one are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-eight"));
+    assert!(design.contains("Druid 26.0 executes ninety-six and refuses the other four"));
+    assert!(design.contains("On Druid sixty-four are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-nine"));
     let kernel = read("engine-kernel.md");
-    assert!(kernel.contains("Presto 101 of 101, Doris 101 of 101, Druid 92 of 101"));
-    assert!(kernel.contains("sixty-one equal, three refused, twenty-eight different"));
+    assert!(kernel.contains("Presto 100 of 100, Doris 100 of 100, Druid 96 of 100"));
+    assert!(kernel.contains("sixty-four equal, three refused, twenty-nine different"));
     // The semantic layer design keeps its order of work: existing data last.
     let layer = read("semantic-layer.md");
     let phases: Vec<usize> = ["| P1 ", "| P2 ", "| P3 ", "| P4 ", "| P5 Existing data"]
