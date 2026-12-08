@@ -101,7 +101,8 @@ pub fn cube_core(case: &str) -> Option<&'static str> {
         | "x_premium_paid_by_line"
         | "x_premium_paid_ceded_by_region"
         | "security_region_across_facts"
-        | "sl_paid_change_by_line" => Some("differs"),
+        | "sl_paid_change_by_line"
+        | "sl_paid_growth_by_line" => Some("differs"),
         // A rolling window: Cube writes its time series in a form Druid cannot
         // parse, and joins it on a range of time. A window over a range with
         // no granularity has no series, and equals Cube Core.

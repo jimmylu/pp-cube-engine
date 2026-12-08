@@ -26,6 +26,7 @@ It is a function of the catalogue: the same assets give the same model, in whate
 | `simple` technical metric | A copy of its measure under the metric's name |
 | Input with a `filter` | A copy of the measure with the conditions added |
 | Input with `offset_window` | A `number` measure with `multi_stage` and `time_shift` |
+| Input with `fill_nulls_with: 0` | Nothing of its own: the calculation reads it as `COALESCE(…, 0)` |
 | `cumulative` | A copy of the measure with `rolling_window` |
 | `ratio`, `derived` | A `number` measure in the view's root cube; a division by zero gives no value |
 

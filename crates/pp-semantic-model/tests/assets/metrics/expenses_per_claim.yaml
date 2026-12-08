@@ -1,0 +1,8 @@
+id: expenses_per_claim
+version: 1
+name: Expenses per claim
+definition: Claim expenses paid in the period, divided by the claims paid on. Claims without an expense count with nothing.
+formula: expenses paid ÷ claims
+unit: currency
+precision: 2
+owner: claims-analytics

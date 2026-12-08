@@ -103,6 +103,26 @@ fn sql(model: &Arc<Model>, member: &str, dialect: DialectId) -> String {
         .sql
 }
 
+/// The examples Druid is not given: each takes a filtered sum as zero where it
+/// has no value, and Druid 26 drops that zero, so the kernel refuses by name.
+const REFUSED_ON_DRUID: [&str; 2] = ["tm_expenses_per_claim", "tm_paid_net_of_expenses"];
+
+/// Whether the kernel refuses `member` for `dialect`, as it has to for those
+/// examples on Druid and for nothing else.
+fn refused_there(model: &Arc<Model>, member: &str, dialect: DialectId) -> bool {
+    let refused = dialect == DialectId::Druid && REFUSED_ON_DRUID.contains(&member);
+    if refused {
+        match compiled(model, &by_month(member), dialect) {
+            Err(CompileError::Unsupported(reason)) => assert!(
+                reason.starts_with("The query gives another value where a filtered sum has none"),
+                "{member}: {reason}"
+            ),
+            other => panic!("{member} on Druid: expected a refusal by name, got {other:?}"),
+        }
+    }
+    refused
+}
+
 fn technical_metrics() -> Vec<String> {
     documents()
         .into_iter()
@@ -177,6 +197,9 @@ fn every_technical_metric_is_one_member_the_kernel_compiles_for_the_three_engine
             "`{metric}` is a member of the view"
         );
         for dialect in DIALECTS {
+            if refused_there(&model, &metric, dialect) {
+                continue;
+            }
             let statement = sql(&model, &metric, dialect);
             if dialect == DialectId::Presto {
                 presto.push_str(&format!("-- {metric}\n{statement}\n\n"));
@@ -245,6 +268,9 @@ fn a_mandatory_filter_is_in_every_statement_that_reads_the_dataset() {
 
     for metric in technical_metrics() {
         for dialect in DIALECTS {
+            if refused_there(&model, &metric, dialect) {
+                continue;
+            }
             let statement = sql(&model, &metric, dialect);
             assert!(
                 statement.contains("WHERE is_reversed = FALSE AND paid_at IS NOT NULL)"),
@@ -669,4 +695,97 @@ fn the_same_assets_give_the_same_projection() {
         serde_json::to_string(&first.bindings).unwrap(),
         serde_json::to_string(&second.bindings).unwrap()
     );
+}
+
+// scenario: P1-PROJ-012
+#[test]
+fn an_input_that_counts_as_zero_is_wrapped_where_the_calculation_reads_it() {
+    let projection = projected(&[]);
+    let model = Arc::new(projection.model);
+    let payments = model
+        .cubes
+        .iter()
+        .find(|cube| cube.name == "claim_payments")
+        .unwrap();
+    let sql_of = |name: &str| {
+        payments
+            .measures
+            .iter()
+            .find(|measure| measure.name == name)
+            .unwrap_or_else(|| panic!("{name}"))
+            .sql
+            .clone()
+            .unwrap()
+    };
+    // Only the input that says so; the helper it reads is as it would be.
+    assert_eq!(
+        sql_of("tm_paid_net_of_expenses"),
+        "({paid_total} - COALESCE({tm_paid_net_of_expenses__expenses_filtered}, 0))"
+    );
+    assert_eq!(
+        sql_of("tm_paid_net_of_expenses__expenses_filtered"),
+        sql_of("tm_expense_share__expenses_filtered")
+    );
+    // A numerator; the denominator still gives no value where it is zero.
+    assert_eq!(
+        sql_of("tm_expenses_per_claim"),
+        "COALESCE({tm_expenses_per_claim__numerator_filtered}, 0) / NULLIF({claims.claim_count}, 0)"
+    );
+    // Presto and Doris are given the zero in the statement. Druid would drop
+    // it around a filtered sum, so the kernel refuses that for Druid by name.
+    for metric in ["tm_paid_net_of_expenses", "tm_expenses_per_claim"] {
+        for dialect in DIALECTS {
+            if refused_there(&model, metric, dialect) {
+                continue;
+            }
+            let sql = sql(&model, metric, dialect);
+            assert!(
+                sql.contains("COALESCE(sum(") && sql.contains(", 0)"),
+                "{metric} on {dialect:?}: {sql}"
+            );
+        }
+    }
+
+    // An input that is shifted in time, and one that is another metric.
+    let projection = projected(&[
+        (TECHNICAL, "tm_paid_growth_annual", &|d| {
+            d["expr"] = json!("paid - paid_prior");
+            d["inputs"][1]["fill_nulls_with"] = json!(0);
+        }),
+        (TECHNICAL, "tm_expense_share", &|d| {
+            d["inputs"][0] =
+                json!({ "name": "tm_paid_total", "alias": "expenses", "fill_nulls_with": 0 });
+        }),
+    ]);
+    let model = Arc::new(projection.model);
+    let payments = model
+        .cubes
+        .iter()
+        .find(|cube| cube.name == "claim_payments")
+        .unwrap();
+    let measure = |name: &str| {
+        payments
+            .measures
+            .iter()
+            .find(|measure| measure.name == name)
+            .unwrap()
+    };
+    let growth = measure("tm_paid_growth_annual");
+    assert_eq!(
+        growth.sql.as_deref(),
+        Some("({paid_total} - COALESCE({tm_paid_growth_annual__paid_prior_shifted}, 0))")
+    );
+    assert_eq!(growth.multi_stage, Some(true));
+    assert_eq!(
+        measure("tm_expense_share").sql.as_deref(),
+        Some("(COALESCE({tm_paid_total}, 0) / NULLIF({paid_total}, 0))")
+    );
+    // A shifted input and a sum that is not filtered keep their zero on Druid
+    // too: the three engines are given it.
+    for dialect in DIALECTS {
+        for metric in ["tm_paid_growth_annual", "tm_expense_share"] {
+            let sql = sql(&model, metric, dialect);
+            assert!(sql.contains("COALESCE("), "{metric} on {dialect:?}: {sql}");
+        }
+    }
 }

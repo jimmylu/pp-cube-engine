@@ -55,6 +55,33 @@
         }
       ]
     },
+    "paid_after_expenses": {
+      "version": 1,
+      "name": "Paid after expenses",
+      "implementations": [
+        {
+          "technical_metric": "m_paid_after_expenses",
+          "version": 1,
+          "view": "paid_claims",
+          "member": "paid_claims.m_paid_after_expenses",
+          "time": "paid_claims.paid_at",
+          "time_required": false,
+          "dimensions": {
+            "loss_cause": "paid_claims.cause_cd",
+            "loss_line": "paid_claims.line_of_business",
+            "payment_date": "paid_claims.paid_at",
+            "payment_kind": "paid_claims.payment_type"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(payment_rows.paid_amount) - (sum(payment_rows.paid_amount)[payment_kind equals EXPENSE] or 0) by payment_date"
+        }
+      ]
+    },
     "paid_change": {
       "version": 1,
       "name": "Paid losses, change on the year",
@@ -79,6 +106,33 @@
           "role": "primary",
           "priority": 0,
           "definition": "sum(payment_rows.paid_amount) - sum(payment_rows.paid_amount) shifted 1 year by payment_date"
+        }
+      ]
+    },
+    "paid_growth": {
+      "version": 1,
+      "name": "Paid losses, growth on the year",
+      "implementations": [
+        {
+          "technical_metric": "m_paid_growth",
+          "version": 1,
+          "view": "paid_claims",
+          "member": "paid_claims.m_paid_growth",
+          "time": "paid_claims.paid_at",
+          "time_required": true,
+          "dimensions": {
+            "loss_cause": "paid_claims.cause_cd",
+            "loss_line": "paid_claims.line_of_business",
+            "payment_date": "paid_claims.paid_at",
+            "payment_kind": "paid_claims.payment_type"
+          },
+          "data_source": "warehouse",
+          "grain": "detail",
+          "freshness": "daily",
+          "exactness": "exact",
+          "role": "primary",
+          "priority": 0,
+          "definition": "sum(payment_rows.paid_amount) - (sum(payment_rows.paid_amount) shifted 1 year or 0) by payment_date"
         }
       ]
     },

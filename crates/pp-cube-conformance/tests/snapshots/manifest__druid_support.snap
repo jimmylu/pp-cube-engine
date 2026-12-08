@@ -95,4 +95,6 @@ sl_paid_change_by_line             compiled
 sl_paid_year_to_date_by_month      compiled
 sl_paid_per_claim_by_line          compiled
 sl_collision_paid_by_line          compiled
+sl_paid_after_expenses_by_line     unsupported: The query gives another value where a filtered sum has none, which druid does not support: its planner drops the replacement and the answer has no value there
+sl_paid_growth_by_line             compiled
 security_on_projected_view         compiled

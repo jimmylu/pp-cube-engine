@@ -421,7 +421,7 @@ async fn check_and_the_definitions_reach_no_engine() {
         .iter()
         .map(|metric| metric.id.as_str())
         .collect();
-    assert_eq!(ids.len(), 8);
+    assert_eq!(ids.len(), 10);
     assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "{ids:?}");
     let paid = metrics
         .metrics

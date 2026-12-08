@@ -17,6 +17,8 @@ pub(crate) enum Shape {
         min: Option<f64>,
     },
     Boolean,
+    /// The number zero and no other.
+    Zero,
     /// One of a closed set of words.
     OneOf(&'static [&'static str]),
     List {
@@ -98,7 +100,7 @@ impl Shape {
     fn kind(&self) -> Kind {
         match self {
             Shape::Text | Shape::Format(_) | Shape::OneOf(_) => Kind::Text,
-            Shape::Integer { .. } | Shape::Number { .. } => Kind::Number,
+            Shape::Integer { .. } | Shape::Number { .. } | Shape::Zero => Kind::Number,
             Shape::Boolean => Kind::Boolean,
             Shape::List { .. } => Kind::List,
             Shape::Map(_) | Shape::Object(_) | Shape::Tagged { .. } => Kind::Object,
@@ -113,6 +115,7 @@ impl Shape {
             Shape::Integer { .. } => "a whole number".to_owned(),
             Shape::Number { .. } => "a number".to_owned(),
             Shape::Boolean => "true or false".to_owned(),
+            Shape::Zero => "the number 0".to_owned(),
             Shape::List { .. } => "a list".to_owned(),
             Shape::Map(_) | Shape::Object(_) | Shape::Tagged { .. } => {
                 "an object with keys".to_owned()
@@ -223,6 +226,16 @@ pub(crate) fn check(value: &Value, shape: &Shape, path: &str, issues: &mut Vec<I
             }
         }
         (Shape::Boolean, Value::Bool(_)) => {}
+        (Shape::Zero, Value::Number(number)) => {
+            if number.as_f64() != Some(0.0) {
+                issue(
+                    issues,
+                    path,
+                    "value",
+                    format!("Only 0 is allowed here, not {number}"),
+                );
+            }
+        }
         (Shape::List { of, min }, Value::Array(items)) => {
             if items.len() < *min {
                 issue(
@@ -394,6 +407,7 @@ pub(crate) fn schema(shape: &Shape) -> Value {
             schema
         }
         Shape::Boolean => json!({ "type": "boolean" }),
+        Shape::Zero => json!({ "const": 0 }),
         Shape::List { of, min } => {
             let mut schema = json!({ "type": "array", "items": schema(of) });
             if *min > 0 {

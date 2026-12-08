@@ -89,6 +89,12 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
       "version": 1
     },
     {
+      "digest": "sha256:9ba22eb4fa14fa7d712b02358da96ffb4fed80cdca19f9dee2a12c1a67268470",
+      "id": "expenses_per_claim",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
       "digest": "sha256:bf9f8d2ce268bbc201eebe3f9ae04885877fe7957b8d0ed1ad9d2363e5b8b8b8",
       "id": "expenses_prior_year",
       "kind": "metrics",
@@ -109,6 +115,12 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
     {
       "digest": "sha256:36219f7e9bed8072524b24517f02954e3ea855d1d38c9c786750ee71eb87396c",
       "id": "paid_growth_annual",
+      "kind": "metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:c817c2c9e4bc1275d57ee9661d3047a44908d03950777d75b53c4db327d66acd",
+      "id": "paid_net_of_expenses",
       "kind": "metrics",
       "version": 1
     },
@@ -143,6 +155,12 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
       "version": 1
     },
     {
+      "digest": "sha256:a772b81c937bef04a5f681d3a6e463dad45b5ebbc5cb348a851165addcb5e3a1",
+      "id": "tm_expenses_per_claim",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
       "digest": "sha256:9667d4d5ef3564000544127e9e0185e630cb43151ff8d3f30a722466c8458521",
       "id": "tm_expenses_prior_year",
       "kind": "technical-metrics",
@@ -169,6 +187,12 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
     {
       "digest": "sha256:9220f0424aa311d6999fd3f435f611129146aab64c2a2865d1561bc25591c171",
       "id": "tm_paid_growth_annual",
+      "kind": "technical-metrics",
+      "version": 1
+    },
+    {
+      "digest": "sha256:fef447976eb32ac8fa7a64aa22af4e1ba1af9809112b352dbd3cfbed7da3f83a",
+      "id": "tm_paid_net_of_expenses",
       "kind": "technical-metrics",
       "version": 1
     },
@@ -210,12 +234,12 @@ expression: "release.files[\"releases/2026-12/release.json\"]"
     }
   ],
   "bindings": {
-    "digest": "sha256:06d7cd3f0de1b11e0e1b77bc60dfde740e387fe945d609647e780006ced63b4a",
+    "digest": "sha256:5568aa67706969bbf0ff9e97cc76411f3ed679eba37c57fb6424f90d19894824",
     "path": "bindings.json"
   },
   "checks": null,
   "model": {
-    "digest": "sha256:b74ffa94b06be16f4cc584a87fc75fc95cbd716661912dfe06491f710cd5d796",
+    "digest": "sha256:f3a13ec3b268e2ef4ca44260ba54c1feb969020b91ec06020bbb474676b734d8",
     "path": "models/2026-12"
   },
   "schema": 1,

@@ -1206,3 +1206,125 @@ fn a_baseline_is_of_a_business_metric_and_can_be_asked_of_what_names_it() {
     })]);
     assert_eq!(findings, []);
 }
+
+// scenario: P1-CAT-018
+#[test]
+fn an_input_that_counts_as_zero_is_in_the_definition_and_is_a_difference_of_logic() {
+    const NET: &str = "tm_paid_net_of_expenses";
+    const PLAIN: &str = "tm_paid_net_plain";
+    const PAID: &str = "sum(claim_payments.paid_amount)";
+    let expenses = format!("{PAID}[payment_type equals EXPENSE]");
+
+    // The zero is said of the input it is written on, and of no other.
+    let catalogue = catalogue_of(&documents());
+    assert_eq!(catalogue.check(), []);
+    assert_eq!(
+        definition(&catalogue, NET),
+        format!("{PAID} - ({expenses} or 0) by accounting_date")
+    );
+    assert_eq!(
+        definition(&catalogue, "tm_expenses_per_claim"),
+        format!("({expenses} or 0) / count(claims) by accounting_date")
+    );
+
+    // The same calculation without the zero, as an alternative.
+    let alternative = |change: &dyn Fn(&mut Value)| {
+        let mut documents = documents();
+        let mut plain = documents
+            .iter()
+            .find(|(kind, id, _)| *kind == TECHNICAL && id == NET)
+            .unwrap()
+            .2
+            .clone();
+        plain["id"] = json!(PLAIN);
+        plain["profile"]["role"] = json!("alternative");
+        plain["priority"] = json!(-1);
+        plain["inputs"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("fill_nulls_with");
+        change(&mut plain);
+        documents.push((TECHNICAL, PLAIN.to_owned(), plain));
+        catalogue_of(&documents)
+    };
+    let stated = alternative(&|plain| {
+        plain["deviation"] = json!("A line without expenses has no value here.");
+    });
+    assert_eq!(stated.check(), []);
+    let differences = stated
+        .differences(stated.technical_metric(PLAIN).unwrap())
+        .unwrap();
+    assert_eq!(differences.len(), 1, "{differences:#?}");
+    assert_eq!(differences[0].kind, DifferenceKind::Fill);
+    assert!(
+        differences[0].kind.is_logic(),
+        "it changes what is computed"
+    );
+    assert_eq!(
+        differences[0].to_string(),
+        format!("fill: `none` where the primary has `0 where {expenses} has no value`")
+    );
+    // Unsaid, it is refused like any other difference of logic.
+    let unsaid = alternative(&|_| {});
+    let findings = unsaid.check();
+    assert_finding(&findings, PLAIN, "", "undeclared_difference");
+    assert_eq!(findings.len(), 1, "{findings:#?}");
+
+    // The other way round: the alternative counts as zero and the primary does not.
+    let mut documents = documents();
+    let mut share = documents
+        .iter()
+        .find(|(kind, id, _)| *kind == TECHNICAL && id == "tm_expense_share")
+        .unwrap()
+        .2
+        .clone();
+    share["id"] = json!("tm_expense_share_filled");
+    share["profile"]["role"] = json!("alternative");
+    share["priority"] = json!(-1);
+    share["inputs"][0]["fill_nulls_with"] = json!(0);
+    share["deviation"] = json!("No expense counts as a share of zero.");
+    documents.push((TECHNICAL, "tm_expense_share_filled".to_owned(), share));
+    let catalogue = catalogue_of(&documents);
+    assert_eq!(catalogue.check(), []);
+    let differences = catalogue
+        .differences(
+            catalogue
+                .technical_metric("tm_expense_share_filled")
+                .unwrap(),
+        )
+        .unwrap();
+    assert_eq!(differences.len(), 1, "{differences:#?}");
+    assert_eq!(
+        differences[0].to_string(),
+        format!("fill: `0 where {expenses} has no value` where the primary has `none`")
+    );
+
+    // A metric built on one that counts as zero keeps the zero where it was.
+    let mut documents = self::documents();
+    documents.push((
+        BUSINESS,
+        "net_share".to_owned(),
+        json!({
+            "id": "net_share", "version": 1, "name": "Net share",
+            "definition": "Paid net of expenses, as a share of paid.", "owner": "claims-analytics",
+        }),
+    ));
+    documents.push((
+        TECHNICAL,
+        "tm_net_share".to_owned(),
+        json!({
+            "id": "tm_net_share", "version": 1,
+            "implements": { "metric": "net_share", "version": 1 },
+            "view": "claims_overview", "type": "ratio",
+            "numerator": NET, "denominator": "paid_total",
+            "agg_time_dimension": "paid_at",
+            "profile": { "grain": "detail", "freshness": "daily", "exactness": "exact", "role": "primary" },
+        }),
+    ));
+    let catalogue = catalogue_of(&documents);
+    assert_eq!(catalogue.check(), []);
+    assert_eq!(
+        definition(&catalogue, "tm_net_share"),
+        format!("({PAID} - ({expenses} or 0)) / {PAID} by accounting_date")
+    );
+}

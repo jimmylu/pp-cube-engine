@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.23, public edition |
+| Version | 0.24, public edition |
 | Date | 2026-12-04 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -197,7 +197,11 @@ profile: { grain: detail, freshness: daily, exactness: exact, role: primary }
 
 An input is a name, or `name` with `alias`, `filter`, `offset_window` and `fill_nulls_with`. The name is a measure of the view or another technical metric, which is how an implementation is reused; reuse is a choice, not a classification. `expr` has a closed grammar: aliases, `+ - * /`, parentheses, numbers. A filter is the kernel's query filter: a member of the view, an operator, values. **There is no SQL anywhere in a technical metric.**
 
-**An input that counts as zero.** Where an input has no value, a calculation on it has none: a difference with one side missing is empty. An input may say otherwise with `fill_nulls_with: 0`. Zero is the only value it may name; it is written on the input, never for a whole metric; and a denominator may not carry it, since a ratio over nothing is not a ratio over zero. It acts where there is a row and the input has no value in it, as when two facts are merged and one has nothing for a key; where no fact has a row there is still no row. It changes what the metric means, so it is part of the effective definition and a difference of logic (4.5). Decided, and not built.
+**An input that counts as zero.** Where an input has no value, a calculation on it has none: a difference with one side missing is empty. An input may say otherwise with `fill_nulls_with: 0`. Zero is the only value it may name; it is written on the input, never for a whole metric; and a denominator may not carry it, since a ratio over nothing is not a ratio over zero. It acts where there is a row and the input has no value in it, as when two facts are merged and one has nothing for a key; where no fact has a row there is still no row. It changes what the metric means, so it is part of the effective definition, where the input reads `… or 0`, and a difference of logic (4.5).
+
+As built, for a metric on one view. The key is where there is a calculation for the zero to keep: on an input of a derived metric and on the numerator of a ratio. A simple and a cumulative metric are their input, so there the key does not exist, as it does not on a denominator; the JSON Schema says the same, so a form and a model are not offered it. The input may be filtered, shifted in time or another technical metric. This is narrower than "never on a denominator" as it was decided, and was chosen while building: the zero has nothing to do where nothing is calculated.
+
+**On Druid one shape is refused.** Druid 26 takes a sum of the rows a condition admits, as Cube writes it, for one that always has a value, and drops a `COALESCE` around it: the statement runs and gives no value where the zero should be. Only a sum is treated so; a maximum, a minimum, an average and an input shifted in time keep their zero. Writing the zero another way does not help. So for Druid the kernel refuses, by name, a statement that gives another value where a filtered sum has none, and hands no SQL over (kernel design, the dialect's declared refusals). An implementation on a Druid data source whose input is a filtered sum that counts as zero is therefore not answered there, and its dry run is in the report of the data checks as not run, with that reason. Presto and Doris answer it.
 
 Tier 1 of validation (5.4) checks what the document shows by itself: the keys its `type` has; that `expr` parses, names only declared aliases and uses each input; that a cumulative metric has `window` or `grain_to_date` and not both; that an approximate implementation states its tolerance. Tier 2 checks what needs other assets: every name resolves; a filter's member is in the view; the time member is one of the view's; an input that is not additive is not accumulated or summed.
 
@@ -236,6 +240,7 @@ At release, the data layer is projected to the Cube model the kernel compiles. T
 | Analysis view | A view: one `join_path` and its `includes` for each path |
 | An input with a `filter` | A generated measure with `filters`, in the cube that owns the measure: the measure's type and SQL, and the filter |
 | An input with `offset_window` | A generated measure with `multi_stage` and `time_shift`, in the cube of the time member |
+| An input with `fill_nulls_with: 0` | Nothing of its own: the measure of the calculation reads it as `COALESCE(…, 0)` |
 | `cumulative` | A generated measure with `rolling_window`: `trailing` for `window`, `to_date` for `grain_to_date` |
 | `simple` | A copy of the measure under the metric's name, in the measure's cube, with the input's filter if it has one |
 | `ratio`, `derived` on one view | A generated measure of type `number` in the view's root cube |
@@ -299,11 +304,11 @@ What the projection as built does not do, and refuses instead of guessing:
 
 `notEquals` keeps rows where the field has no value, as the operator does in a query.
 
-These answers are held as golden cases, and a projected model is executed. A set of assets over the insurance tables of the execution fixtures is projected into the model every execution case is compiled against, and nine cases on its view run on Presto, Doris and Druid for every relevant pull request, with expected rows computed by hand: a copied measure, a filtered ratio, a derived metric, a shift of a year, a change on the year, a year to date, a metric built on a metric, a filter across datasets and a security filter, all read through a mandatory filter that excludes one row.
+These answers are held as golden cases, and a projected model is executed. A set of assets over the insurance tables of the execution fixtures is projected into the model every execution case is compiled against, and eleven cases on its view run on Presto and Doris, and ten of them on Druid, for every relevant pull request, with expected rows computed by hand: a copied measure, a filtered ratio, a derived metric, a shift of a year, a change on the year, a year to date, a metric built on a metric, a filter across datasets, the derived metric and the change on the year again with an input that counts as zero, and a security filter, all read through a mandatory filter that excludes one row.
 
 Cube Core is given the same model. It loads the projected part as a model of its own, and on Presto its SQL and parameters equal the kernel's for every case. That is the constraint of 4.3, that projection gives a valid Cube model, shown and no longer only required.
 
-Two of the expected values are empty on purpose: a difference where one input has no rows, and a change on a year where there is no year before. A missing input gives no value, unless the input says that it counts as zero (4.2).
+Two of the expected values are empty on purpose: a difference where one input has no rows, and a change on a year where there is no year before. A missing input gives no value, unless the input says that it counts as zero (4.2): the two cases that say so give, for the same rows, what was paid where nothing is taken off, and all of it where there is no year before.
 
 Two consequences of using views as Cube means them:
 
@@ -698,4 +703,4 @@ Decided by the owner on 2026-12-07:
 
 ## 11 Open
 
-Nothing is open at this version: the nine questions that stood here were decided as decisions 18 to 26. Decisions 21 to 26 are designed and not built; what building them raises is added here.
+Nothing is open at this version: the nine questions that stood here were decided as decisions 18 to 26. Decision 26 is built for a metric on one view; decisions 21 to 25 are designed and not built; what building them raises is added here.

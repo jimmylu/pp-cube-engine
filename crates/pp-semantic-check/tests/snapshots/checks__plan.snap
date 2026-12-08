@@ -14,12 +14,18 @@ dry_run:technical-metrics/m_net_of_expenses
 dry_run:technical-metrics/m_paid
   `m_paid` runs, by month
   on warehouse: {"limit":1,"measures":["paid_claims.m_paid"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+dry_run:technical-metrics/m_paid_after_expenses
+  `m_paid_after_expenses` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_paid_after_expenses"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
 dry_run:technical-metrics/m_paid_again
   `m_paid_again` runs, by month
   on warehouse: {"limit":1,"measures":["paid_claims.m_paid_again"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
 dry_run:technical-metrics/m_paid_change
   `m_paid_change` runs, by month
   on warehouse: {"limit":1,"measures":["paid_claims.m_paid_change"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
+dry_run:technical-metrics/m_paid_growth
+  `m_paid_growth` runs, by month
+  on warehouse: {"limit":1,"measures":["paid_claims.m_paid_growth"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}
 dry_run:technical-metrics/m_paid_per_claim
   `m_paid_per_claim` runs, by month
   on warehouse: {"limit":1,"measures":["paid_claims.m_paid_per_claim"],"timeDimensions":[{"dateRange":["2026-01-01","2026-06-30"],"dimension":"paid_claims.paid_at","granularity":"month"}]}

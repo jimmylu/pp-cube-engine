@@ -10,7 +10,12 @@ interval_units: [year, month, day, hour, minute, second]
 # What Druid 26 cannot answer, established on Druid 26.0.0. A scan cannot be
 # ordered by a column other than time, so an ungrouped query is refused. A
 # rolling window joins on a range of time, and Druid joins on equality only.
-refuses: [ungrouped]
+# Its planner takes a sum of the rows a condition admits, written with CASE,
+# for one that always has a value, and drops a COALESCE around it: where no
+# row is admitted the statement runs and gives no value instead of the other
+# one. A max, min or average written so, and a sum written with FILTER, keep
+# their COALESCE; Cube writes a filtered sum with CASE.
+refuses: [ungrouped, zero-for-filtered-sum]
 templates:
   # Cube's statement, with what Druid 26 needs of a statement over other
   # SELECT statements. Rows of two aggregates are merged by a FULL JOIN on plain equality

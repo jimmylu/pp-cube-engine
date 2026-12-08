@@ -1,0 +1,5 @@
+id: paid_growth
+version: 1
+name: Paid losses, growth on the year
+definition: Paid losses less paid losses of the same period a year earlier. A period with nothing paid a year earlier counts from zero.
+owner: claims-analytics

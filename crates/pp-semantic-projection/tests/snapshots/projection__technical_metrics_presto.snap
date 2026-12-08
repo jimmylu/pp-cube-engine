@@ -10,6 +10,14 @@ LEFT JOIN  dw.ins_policy  AS "policies" ON "claims".policy_id = "policies".polic
 LEFT JOIN  dw.ins_product  AS "products" ON "policies".product_cd = "products".product_cd
 WHERE ("claim_payments".paid_at >= from_iso8601_timestamp(?) AND "claim_payments".paid_at <= from_iso8601_timestamp(?)) GROUP BY 1, 2 ORDER BY  2  ASC
 
+-- tm_expenses_per_claim
+SELECT "products".line_of_business "claims_overview__line_of_business", date_trunc('month', CAST(date_add('minute', timezone_minute(COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)) AT TIME ZONE 'UTC'), date_add('hour', timezone_hour(COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)) AT TIME ZONE 'UTC'), COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)))) AS TIMESTAMP)) "claims_overview__paid_at_month", COALESCE(sum(CASE WHEN ("claim_payments".payment_type = 'EXPENSE') THEN "claim_payments".paid_amount END), 0) / NULLIF(COUNT(DISTINCT "claims".claim_id), 0) "claims_overview__tm_expenses_per_claim"  
+FROM  (SELECT * FROM dw.ins_claim_payment WHERE is_reversed = FALSE AND paid_at IS NOT NULL)  AS "claim_payments"
+LEFT JOIN  dw.ins_claim  AS "claims" ON "claim_payments".claim_id = "claims".claim_id
+LEFT JOIN  dw.ins_policy  AS "policies" ON "claims".policy_id = "policies".policy_id
+LEFT JOIN  dw.ins_product  AS "products" ON "policies".product_cd = "products".product_cd
+WHERE ("claim_payments".paid_at >= from_iso8601_timestamp(?) AND "claim_payments".paid_at <= from_iso8601_timestamp(?)) GROUP BY 1, 2 ORDER BY  2  ASC
+
 -- tm_expenses_prior_year
  WITH 
 cte_0 AS (  SELECT "products".line_of_business "claims_overview__line_of_business", date_trunc('month', CAST(date_add('minute', timezone_minute(COALESCE(("claim_payments".paid_at + interval '1' year), CAST(NULL AS TIMESTAMP)) AT TIME ZONE 'UTC'), date_add('hour', timezone_hour(COALESCE(("claim_payments".paid_at + interval '1' year), CAST(NULL AS TIMESTAMP)) AT TIME ZONE 'UTC'), COALESCE(("claim_payments".paid_at + interval '1' year), CAST(NULL AS TIMESTAMP)))) AS TIMESTAMP)) "claims_overview__paid_at_month", sum(CASE WHEN ("claim_payments".payment_type = 'EXPENSE') THEN "claim_payments".paid_amount END) "claim_payments__tm_expenses_prior_year__filtered"  
@@ -96,6 +104,14 @@ cte_3 AS (  SELECT "fk_aggregate_keys"."claims_overview__line_of_business" "clai
   LEFT JOIN  cte_2  AS "q_1" ON (("fk_aggregate_keys"."claims_overview__line_of_business" = "q_1"."claims_overview__line_of_business" OR (("fk_aggregate_keys"."claims_overview__line_of_business" IS NULL) AND ("q_1"."claims_overview__line_of_business" IS NULL)))) AND (("fk_aggregate_keys"."claims_overview__paid_at_month" = "q_1"."claims_overview__paid_at_month" OR (("fk_aggregate_keys"."claims_overview__paid_at_month" IS NULL) AND ("q_1"."claims_overview__paid_at_month" IS NULL)))))
 SELECT "fk_aggregate"."claims_overview__line_of_business" "claims_overview__line_of_business", "fk_aggregate"."claims_overview__paid_at_month" "claims_overview__paid_at_month", "fk_aggregate"."claim_payments__tm_paid_growth_annual" "claims_overview__tm_paid_growth_annual"  
 FROM  cte_3  AS "fk_aggregate" ORDER BY  2  ASC
+
+-- tm_paid_net_of_expenses
+SELECT "products".line_of_business "claims_overview__line_of_business", date_trunc('month', CAST(date_add('minute', timezone_minute(COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)) AT TIME ZONE 'UTC'), date_add('hour', timezone_hour(COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)) AT TIME ZONE 'UTC'), COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)))) AS TIMESTAMP)) "claims_overview__paid_at_month", (sum("claim_payments".paid_amount) - COALESCE(sum(CASE WHEN ("claim_payments".payment_type = 'EXPENSE') THEN "claim_payments".paid_amount END), 0)) "claims_overview__tm_paid_net_of_expenses"  
+FROM  (SELECT * FROM dw.ins_claim_payment WHERE is_reversed = FALSE AND paid_at IS NOT NULL)  AS "claim_payments"
+LEFT JOIN  dw.ins_claim  AS "claims" ON "claim_payments".claim_id = "claims".claim_id
+LEFT JOIN  dw.ins_policy  AS "policies" ON "claims".policy_id = "policies".policy_id
+LEFT JOIN  dw.ins_product  AS "products" ON "policies".product_cd = "products".product_cd
+WHERE ("claim_payments".paid_at >= from_iso8601_timestamp(?) AND "claim_payments".paid_at <= from_iso8601_timestamp(?)) GROUP BY 1, 2 ORDER BY  2  ASC
 
 -- tm_paid_per_claim
 SELECT "products".line_of_business "claims_overview__line_of_business", date_trunc('month', CAST(date_add('minute', timezone_minute(COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)) AT TIME ZONE 'UTC'), date_add('hour', timezone_hour(COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)) AT TIME ZONE 'UTC'), COALESCE("claim_payments".paid_at, CAST(NULL AS TIMESTAMP)))) AS TIMESTAMP)) "claims_overview__paid_at_month", (sum("claim_payments".paid_amount) / NULLIF(COUNT(DISTINCT "claims".claim_id), 0)) "claims_overview__tm_paid_per_claim"  

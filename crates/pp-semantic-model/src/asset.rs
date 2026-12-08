@@ -444,6 +444,9 @@ pub struct Input {
     pub alias: Option<String>,
     pub filter: Vec<MemberFilter>,
     pub offset_window: Option<Duration>,
+    /// Whether the input counts as zero where it has no value. The document
+    /// says `fill_nulls_with: 0`; no other value can be written.
+    pub fills_nulls: bool,
 }
 
 impl Input {
@@ -463,6 +466,7 @@ enum InputWire {
         #[serde(default)]
         filter: Vec<MemberFilter>,
         offset_window: Option<Duration>,
+        fill_nulls_with: Option<serde_json::Number>,
     },
 }
 
@@ -474,17 +478,20 @@ impl From<InputWire> for Input {
                 alias: None,
                 filter: Vec::new(),
                 offset_window: None,
+                fills_nulls: false,
             },
             InputWire::Full {
                 name,
                 alias,
                 filter,
                 offset_window,
+                fill_nulls_with,
             } => Input {
                 name,
                 alias,
                 filter,
                 offset_window,
+                fills_nulls: fill_nulls_with.is_some(),
             },
         }
     }

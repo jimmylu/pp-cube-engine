@@ -55,9 +55,9 @@ fn the_plan_says_what_would_be_asked_and_reaches_no_engine() {
             .filter(|check| check.kind == kind)
             .count()
     };
-    // Nine technical metrics; four datasets; three rows of the baseline
+    // Eleven technical metrics; four datasets; three rows of the baseline
     // within the coverage; one alternative.
-    assert_eq!(count(CheckKind::DryRun), 9);
+    assert_eq!(count(CheckKind::DryRun), 11);
     assert_eq!(count(CheckKind::Grain), 4);
     assert_eq!(count(CheckKind::Baseline), 3);
     assert_eq!(count(CheckKind::Primary), 1);
@@ -138,7 +138,8 @@ fn the_plan_says_what_would_be_asked_and_reaches_no_engine() {
     );
     assert!(matches!(again.expectation, Expectation::Agree { tolerance } if tolerance < 1e-6));
 
-    // Every question compiles on the plan's model, for each engine.
+    // Every question compiles on the plan's model, for each engine: but one,
+    // which Druid would answer without its zero and the kernel refuses there.
     let model = Arc::new(plan.model.clone());
     for question in plan.checks.iter().flat_map(|check| &check.questions) {
         let query = load_query(&question.query.to_string()).unwrap();
@@ -149,8 +150,19 @@ fn the_plan_says_what_would_be_asked_and_reaches_no_engine() {
                 timezone: "UTC".into(),
                 security_filters: Vec::new(),
             };
-            compile(&model, &query, &context)
-                .unwrap_or_else(|error| panic!("{dialect:?} {}: {error}", question.query));
+            let asked = compile(&model, &query, &context);
+            let refused = dialect == DialectId::Druid
+                && question.query.to_string().contains("m_paid_after_expenses");
+            match asked {
+                Err(error) if refused => assert!(
+                    error
+                        .to_string()
+                        .contains("another value where a filtered sum has none"),
+                    "{error}"
+                ),
+                Err(error) => panic!("{dialect:?} {}: {error}", question.query),
+                Ok(_) => assert!(!refused, "{}", question.query),
+            }
         }
     }
 
@@ -454,7 +466,7 @@ fn the_report_says_how_each_check_ended_and_what_was_checked() {
         "one question a check, and two for the comparison"
     );
     let report = Report::new(assets_digest(&files), period(), reported);
-    assert_eq!((report.passed, report.failed, report.not_run), (15, 1, 1));
+    assert_eq!((report.passed, report.failed, report.not_run), (17, 1, 1));
     assert!(!report.all_passed());
     let of = |id: &str| report.checks.iter().find(|check| check.id == id).unwrap();
     let failed = of("grain:datasets/claim_rows");
@@ -480,7 +492,7 @@ fn the_report_says_how_each_check_ended_and_what_was_checked() {
         document["period"],
         json!({ "from": "2026-01-01", "to": "2026-06-30" })
     );
-    assert_eq!(document["checks"].as_array().unwrap().len(), 17);
+    assert_eq!(document["checks"].as_array().unwrap().len(), 19);
     let first = &document["checks"][0];
     assert_eq!(first["kind"], "dry_run");
     assert_eq!(first["outcome"], "passed");
@@ -627,7 +639,7 @@ fn the_tool_plans_without_an_engine_and_reports_what_it_could_not_ask() {
     let (code, out, _) = tool(&[&["plan"][..], &base, &days].concat());
     assert_eq!(code, 0);
     assert!(out.contains("grain:datasets/payment_rows\n  (payment_id) identifies one row of `payment_rows`\n  on warehouse: {"), "{out}");
-    assert!(out.ends_with("17 checks\n"), "{out}");
+    assert!(out.ends_with("19 checks\n"), "{out}");
 
     // No engine answers: every check is in the report as not run, and the
     // tool does not say that the assets passed.
@@ -647,7 +659,7 @@ fn the_tool_plans_without_an_engine_and_reports_what_it_could_not_ask() {
     let (code, out, error) = tool(&[&["run"][..], &base, &days, &run].concat());
     assert_eq!(code, 1, "{out}{error}");
     assert!(
-        out.starts_with("0 passed, 0 failed, 17 not run; the report is in "),
+        out.starts_with("0 passed, 0 failed, 19 not run; the report is in "),
         "{out}"
     );
     assert!(
@@ -655,7 +667,7 @@ fn the_tool_plans_without_an_engine_and_reports_what_it_could_not_ask() {
         "{error}"
     );
     let written: Value = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
-    assert_eq!(written["not_run"], 17);
+    assert_eq!(written["not_run"], 19);
     assert_eq!(written["assets"], assets_digest(&assets()));
 
     // A data source the file does not have, and an engine that is not executed on.
