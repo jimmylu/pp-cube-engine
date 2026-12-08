@@ -8,9 +8,9 @@
 
 ## Verified
 
-- Every test of the workspace.
+- Every test of the workspace: `check ci: PASSED — 15 steps, 0 skipped, 1557s @ a030be5`, on the branch merged with main after #163 (which updated `serde_json` for two advisories; the first run of this change failed at the `deny` step for that reason alone).
 - On the engines, in disposable containers, with expected rows worked out by hand:
-  - `check engines-container: PASSED — Presto 0.296, 96 live-compiled manifest cases`, with the four engine tests of the crates above the kernel. This run was before the refusal for Druid was added to the kernel; that change leaves Presto's SQL as it was, as its golden file shows, and the remote check runs it again.
+  - `check engines-container: PASSED — Presto 0.296, 96 live-compiled manifest cases`, with the four engine tests of the crates above the kernel. A first run was before the refusal for Druid was added to the kernel; it was run again on the merged branch, after the refusal, with the same result.
   - `check doris-container: PASSED — Doris 2.1.8, 96 live-compiled manifest cases`.
   - `check druid-container: PASSED — Druid 26.0.0, 92 live-compiled manifest cases`, the four engine tests, and Cube Core 1.8.28 equal in 61 cases, refusing 3 and writing SQL Druid rejects in 28.
 - The two new cases: paid less expenses with the expenses counting as zero gives property 300, where its twin gives no value; the change on the year with the year before counting as zero gives liability 3400 and property 300, where its twin gives none.
