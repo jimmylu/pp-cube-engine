@@ -5,7 +5,7 @@ use std::path::Path;
 use pp_cube_model::Operator;
 use pp_semantic_model::{
     json_schema, load, load_value, parse_expr, Asset, AssetKind, Calculation, Expr, Issue,
-    Operation, TimeUnit, Window,
+    Operation, Relationship, TimeUnit, Window,
 };
 use serde_json::{json, Value};
 
@@ -573,7 +573,7 @@ fn a_dataset_is_consistent_in_itself() {
     assert_eq!(issues.len(), 14, "{issues:#?}");
 
     let issues = issues_after(AssetKind::Dataset, "claims", |document| {
-        document["joins"][0]["relationship"] = json!("one_to_many");
+        document["joins"][0]["relationship"] = json!("many_to_many");
     });
     assert_issue(&issues, "/joins/0/relationship", "value");
 }
@@ -1137,4 +1137,26 @@ fn an_input_of_a_calculation_may_count_as_zero_and_nothing_else_may() {
         assert_issue(&issues, "/input/fill_nulls_with", "unknown_key");
         assert_eq!(issues.len(), 1, "{name}: {issues:#?}");
     }
+}
+
+// scenario: P1-META-017
+#[test]
+fn a_one_to_many_join_loads_and_the_schema_allows_it() {
+    let mut document = example(AssetKind::Dataset, "claims");
+    document["joins"][0]["relationship"] = json!("one_to_many");
+
+    let asset = load_value(AssetKind::Dataset, &document).expect("the dataset loads");
+    let Asset::Dataset(dataset) = &asset else {
+        panic!("a dataset")
+    };
+    assert_eq!(dataset.joins[0].relationship, Relationship::OneToMany);
+    assert_eq!(dataset.joins[0].to, "policies");
+
+    // The same document as JSON, and as the schema says it may be written.
+    let text = serde_json::to_string(&document).unwrap();
+    assert_eq!(load(AssetKind::Dataset, &text), Ok(asset));
+    assert!(allowed(&json_schema(AssetKind::Dataset), &document));
+    // A relationship outside the three is still a word outside its set.
+    document["joins"][0]["relationship"] = json!("many_to_many");
+    assert!(!allowed(&json_schema(AssetKind::Dataset), &document));
 }

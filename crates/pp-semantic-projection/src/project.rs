@@ -231,6 +231,7 @@ fn dataset_cube(dataset: &Dataset, refused: &mut Vec<Finding>) -> cube::Cube {
             relationship: match join.relationship {
                 Relationship::ManyToOne => cube::Relationship::ManyToOne,
                 Relationship::OneToOne => cube::Relationship::OneToOne,
+                Relationship::OneToMany => cube::Relationship::OneToMany,
             },
             sql: join
                 .on

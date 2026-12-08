@@ -6,10 +6,13 @@ Turn checked semantic assets into the Cube model the kernel compiles and the bin
 ## Requirements
 
 ### Requirement: A Cube model the kernel accepts
-Projection SHALL turn a catalogue without findings into a Cube model that passes the kernel's own validation: a cube that is not public for each dataset, with a dimension for each field, the grain as primary key, a measure for each measure and a join for each join; and a view for each analysis view, with its paths and members. It SHALL return the findings of a catalogue that has any, and project nothing.
+Projection SHALL turn a catalogue without findings into a Cube model that passes the kernel's own validation: a cube that is not public for each dataset, with a dimension for each field, the grain as primary key, a measure for each measure and a join for each join, with the relationship the dataset declares; and a view for each analysis view, with its paths and members. It SHALL return the findings of a catalogue that has any, and project nothing.
 #### Scenario: P1-PROJ-001 The examples as a Cube model
 - **WHEN** the example assets are projected
 - **THEN** the model passes the kernel's validation, every dataset is a cube that is not public, the view is a view, and the model equals its golden file
+#### Scenario: P1-PROJ-013 A one_to_many join is projected
+- **WHEN** a dataset joins another `one_to_many` and the catalogue is projected
+- **THEN** the projected cube declares the join with the relationship `one_to_many`, the model passes the kernel's validation, and a query over the repeated cube compiles for Presto and Doris
 
 ### Requirement: A technical metric is one member
 Each technical metric SHALL be projected to one measure named by its id and taken into its view: a copy of the measure for a simple metric, a copy with a rolling window for a cumulative one, and a number over its inputs for a ratio or a derived metric, where a division by zero gives no value. An input shifted in time SHALL be a measure with a time shift by the metric's time member. The kernel SHALL compile each for Presto, Doris and Druid.

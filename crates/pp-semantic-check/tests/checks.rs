@@ -763,3 +763,37 @@ fn the_tool_plans_without_an_engine_and_reports_what_it_could_not_ask() {
         assert!(error.contains("usage:"), "{arguments:?}");
     }
 }
+
+// scenario: P1-CHK-007
+#[test]
+fn a_one_to_many_join_is_checked_on_the_side_it_starts_from() {
+    let files = changed(
+        "datasets/claim_rows.yaml",
+        "relationship: many_to_one",
+        "relationship: one_to_many",
+    );
+    let plan = planned(&files);
+    let keys: Vec<&str> = plan
+        .checks
+        .iter()
+        .filter(|check| check.kind == CheckKind::JoinKey)
+        .map(|check| check.id.as_str())
+        .collect();
+    // The side the join starts from, and not the dataset it joins.
+    assert_eq!(keys, ["join_key:datasets/claim_rows->policy_rows:source"]);
+    let check = plan
+        .checks
+        .iter()
+        .find(|check| check.id == "join_key:datasets/claim_rows->policy_rows:source")
+        .unwrap();
+    assert_eq!(
+        check.questions[0].query["dimensions"],
+        json!(["claim_rows.policy_id"])
+    );
+    assert!(
+        check.about.contains("identifies one row of `claim_rows`"),
+        "{}",
+        check.about
+    );
+    assert_eq!(check.period, None, "the whole of the side");
+}

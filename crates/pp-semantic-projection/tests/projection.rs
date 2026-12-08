@@ -789,3 +789,38 @@ fn an_input_that_counts_as_zero_is_wrapped_where_the_calculation_reads_it() {
         }
     }
 }
+
+// scenario: P1-PROJ-013
+#[test]
+fn a_one_to_many_join_is_projected_as_the_kernel_writes_it() {
+    let projection = projected(&[(DATASET, "claims", &|document| {
+        document["joins"][0]["relationship"] = json!("one_to_many")
+    })]);
+    let model = Arc::new(projection.model.clone());
+    assert_eq!(validate_model(&model), [], "the kernel's own validation");
+
+    let claims = model
+        .cubes
+        .iter()
+        .find(|cube| cube.name == "claims")
+        .expect("the dataset is a cube");
+    assert_eq!(claims.joins[0].name, "policies");
+    assert_eq!(
+        claims.joins[0].relationship,
+        pp_cube_model::Relationship::OneToMany
+    );
+
+    // A measure of the cube the join repeats is aggregated over its distinct
+    // keys, on the two engines that admit the join.
+    let query = json!({
+        "measures": ["claims.claim_count"],
+        "dimensions": ["policies.product_cd"],
+    })
+    .to_string();
+    for dialect in [DialectId::Presto, DialectId::Doris] {
+        let sql = compiled(&model, &query, dialect)
+            .unwrap_or_else(|error| panic!("{dialect:?}: {error:?}"))
+            .sql;
+        assert!(sql.contains("DISTINCT"), "{dialect:?}: {sql}");
+    }
+}
