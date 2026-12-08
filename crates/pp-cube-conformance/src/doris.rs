@@ -31,6 +31,10 @@ const REFUNDS: &str = "CREATE TABLE IF NOT EXISTS dw.refund_dtl (refund_id INT, 
 const VISITS: &str = "CREATE TABLE IF NOT EXISTS dw.visit (visit_id INT, store_cd VARCHAR(16)) \
      DUPLICATE KEY(visit_id) DISTRIBUTED BY HASH(visit_id) BUCKETS 1 \
      PROPERTIES ('replication_num'='1')";
+const SALE_CHANNELS: &str =
+    "CREATE TABLE IF NOT EXISTS dw.dim_sale_channel (channel_cd VARCHAR(16), \
+     channel_name VARCHAR(32), budget DOUBLE) DUPLICATE KEY(channel_cd) \
+     DISTRIBUTED BY HASH(channel_cd) BUCKETS 1 PROPERTIES ('replication_num'='1')";
 const NO_SALES: &str = "TRUNCATE TABLE dw.sales_dtl";
 const NO_STORES: &str = "TRUNCATE TABLE dw.dim_store";
 const NO_REGIONS: &str = "TRUNCATE TABLE dw.dim_region";
@@ -38,6 +42,7 @@ const NO_RECEIPTS: &str = "TRUNCATE TABLE dw.receipt";
 const NO_PROMOS: &str = "TRUNCATE TABLE dw.promo";
 const NO_REFUNDS: &str = "TRUNCATE TABLE dw.refund_dtl";
 const NO_VISITS: &str = "TRUNCATE TABLE dw.visit";
+const NO_SALE_CHANNELS: &str = "TRUNCATE TABLE dw.dim_sale_channel";
 
 const TOKYO_OCTOBER: &[&str] = &[
     DATABASE,
@@ -48,6 +53,7 @@ const TOKYO_OCTOBER: &[&str] = &[
     PROMOS,
     REFUNDS,
     VISITS,
+    SALE_CHANNELS,
     NO_SALES,
     NO_STORES,
     NO_REGIONS,
@@ -55,6 +61,7 @@ const TOKYO_OCTOBER: &[&str] = &[
     NO_PROMOS,
     NO_REFUNDS,
     NO_VISITS,
+    NO_SALE_CHANNELS,
     "INSERT INTO dw.sales_dtl (sale_id, sold_at, amount) VALUES \
      (1,'2026-09-30 14:59:59.999',10),(2,'2026-09-30 15:00:00.000',20),\
      (3,'2026-10-31 14:59:59.999',7),(4,'2026-10-31 15:00:00.000',100)",
@@ -69,6 +76,7 @@ const NEW_YORK_DST: &[&str] = &[
     PROMOS,
     REFUNDS,
     VISITS,
+    SALE_CHANNELS,
     NO_SALES,
     NO_STORES,
     NO_REGIONS,
@@ -76,6 +84,7 @@ const NEW_YORK_DST: &[&str] = &[
     NO_PROMOS,
     NO_REFUNDS,
     NO_VISITS,
+    NO_SALE_CHANNELS,
     "INSERT INTO dw.sales_dtl (sale_id, sold_at, amount) VALUES \
      (1,'2026-11-01 04:00:00',3),(2,'2026-11-01 05:30:00',5),\
      (3,'2026-11-01 06:30:00',7),(4,'2026-11-02 05:00:00',100)",
@@ -90,6 +99,7 @@ const RETAIL: &[&str] = &[
     PROMOS,
     REFUNDS,
     VISITS,
+    SALE_CHANNELS,
     NO_SALES,
     NO_STORES,
     NO_REGIONS,
@@ -97,6 +107,7 @@ const RETAIL: &[&str] = &[
     NO_PROMOS,
     NO_REFUNDS,
     NO_VISITS,
+    NO_SALE_CHANNELS,
     "INSERT INTO dw.sales_dtl VALUES \
      (1,'C1','TOY','north','s1',1,1,100,10,'2026-10-01 00:00:00','R1','P1'),\
      (2,'C1','TOY','north','s1',1,2,100,20,'2026-10-02 00:00:00','R2','P1'),\
@@ -112,6 +123,8 @@ const RETAIL: &[&str] = &[
      ('P2','r2','autumn-south')",
     "INSERT INTO dw.refund_dtl VALUES (1,'s1',4),(2,'s1',6),(3,'s2',5),(4,'s4',8)",
     "INSERT INTO dw.visit VALUES (1,'s1'),(2,'s3'),(3,'s4'),(4,'s4')",
+    "INSERT INTO dw.dim_sale_channel VALUES ('C1','web',100),('C2','store',200),\
+     ('C3','partner',300),('C4','other',400)",
 ];
 
 /// Nine policy terms of four products, three of them renewals, with their
@@ -159,11 +172,13 @@ pub fn fixture(fixture: Fixture) -> &'static [&'static str] {
 // scenario: B0-DORIS-010
 // scenario: B0-DORIS-002
 // scenario: B0-DORIS-011
+// scenario: B2-DORIS-001
 // Executed on a real engine by the Doris execution tier, not by T0.
 pub fn scenario(group: Group) -> &'static str {
     match group {
         Group::Temporal => "B0-DORIS-010",
         Group::Matrix | Group::Domain => "B0-DORIS-002",
         Group::EmptyPage => "B0-DORIS-011",
+        Group::OneToMany => "B2-DORIS-001",
     }
 }

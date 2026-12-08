@@ -168,3 +168,39 @@ fn duplicate_names_and_unusable_target_lists_do_not_create_cascades() {
         .iter()
         .any(|i| i.rule_id == "duplicate-name"));
 }
+
+// scenario: B2-VALID-001
+#[test]
+fn a_one_to_many_join_validates_and_another_relationship_does_not() {
+    let json = JOIN.replace("\"many_to_one\"", "\"one_to_many\"");
+    assert!(validate_json(&json).is_empty());
+    let model = pp_cube_model::load_json(&json).unwrap();
+    assert_eq!(
+        model.cubes[0].joins[0].relationship,
+        pp_cube_model::Relationship::OneToMany
+    );
+    assert!(pp_cube_model::validate_model(&model).is_empty());
+    // Both ends still need a key, and one join per pair of cubes.
+    let mut v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    v["cubes"][1]["dimensions"][0]["primary_key"] = false.into();
+    assert_eq!(
+        pairs(validate_json(&v.to_string())),
+        [("/cubes/0/joins/0".into(), "join-primary-key".into())]
+    );
+    let mut v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    v["cubes"][1]["joins"] = serde_json::json!([{"name":"sales","relationship":"many_to_one","sql":"{CUBE}.id = {sales.id}"}]);
+    assert_eq!(
+        pairs(validate_json(&v.to_string())),
+        [("/cubes/1/joins/0".into(), "duplicate-join".into())]
+    );
+    // A relationship the kernel does not admit is refused at its field.
+    for other in ["many_to_many", "hasMany", "belongsTo", "oneToMany"] {
+        let json = JOIN.replace("\"many_to_one\"", &format!("\"{other}\""));
+        assert_eq!(
+            pairs(validate_json(&json)),
+            [("/cubes/0/joins/0/relationship".into(), "type".into())],
+            "{other}"
+        );
+        assert!(pp_cube_model::load_json(&json).is_err(), "{other}");
+    }
+}

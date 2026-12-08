@@ -53,6 +53,12 @@ fn windowed<'m>(model: &'m Model, query: &Query) -> Vec<Windowed<'m>> {
     found
 }
 
+/// The names of the measures `query` reads that roll over a window of time or
+/// shift in time, each written `cube.measure`.
+pub(crate) fn windowed_names(model: &Model, query: &Query) -> Vec<String> {
+    windowed(model, query).iter().map(Windowed::name).collect()
+}
+
 /// Every measure `query` names, in its measures or filters, or computes those from.
 fn measures_read<'m>(model: &'m Model, query: &Query) -> Vec<Windowed<'m>> {
     let mut named: Vec<&str> = query.measures.iter().map(String::as_str).collect();

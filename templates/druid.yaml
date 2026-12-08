@@ -14,8 +14,10 @@ interval_units: [year, month, day, hour, minute, second]
 # for one that always has a value, and drops a COALESCE around it: where no
 # row is admitted the statement runs and gives no value instead of the other
 # one. A max, min or average written so, and a sum written with FILTER, keep
-# their COALESCE; Cube writes a filtered sum with CASE.
-refuses: [ungrouped, zero-for-filtered-sum]
+# their COALESCE; Cube writes a filtered sum with CASE. A one_to_many join
+# puts the fact on the right of the join, which Druid has not been run at size
+# with; it is admitted on Presto and Doris only.
+refuses: [ungrouped, zero-for-filtered-sum, one-to-many]
 templates:
   # Cube's statement, with what Druid 26 needs of a statement over other
   # SELECT statements. Rows of two aggregates are merged by a FULL JOIN on plain equality

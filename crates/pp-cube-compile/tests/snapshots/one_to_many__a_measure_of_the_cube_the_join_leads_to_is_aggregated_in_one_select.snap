@@ -1,0 +1,8 @@
+---
+source: crates/pp-cube-compile/tests/one_to_many.rs
+expression: "compiled(DialectId::Presto,\nr#\"{\"measures\":[\"sales.amount\"],\"dimensions\":[\"channels.channel_name\"],\"order\":[[\"channels.channel_name\",\"asc\"]]}\"#)"
+---
+SELECT "channels".channel_name "channels__channel_name", sum("sales".amount) "sales__amount"  
+FROM  dw.dim_channel  AS "channels"
+LEFT JOIN  dw.sales_dtl  AS "sales" ON "channels".channel_cd = "sales".channel_cd GROUP BY 1 ORDER BY  1  ASC
+-- parameters: []

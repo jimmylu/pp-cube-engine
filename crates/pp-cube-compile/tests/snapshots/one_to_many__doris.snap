@@ -1,0 +1,13 @@
+---
+source: crates/pp-cube-compile/tests/one_to_many.rs
+expression: "compiled(DialectId::Doris, query)"
+---
+ WITH 
+cte_0 AS (  SELECT `keys`.`sales__category_cd` `sales__category_cd`, sum(`channels_key_channels`.budget) `channels__budget`  
+  FROM (SELECT DISTINCT `channels_key_sales`.category_cd `sales__category_cd`, `channels_key_channels`.channel_cd `channels__channel_cd`  
+  FROM  dw.dim_channel  AS `channels_key_channels`
+  LEFT JOIN  dw.sales_dtl  AS `channels_key_sales` ON `channels_key_channels`.channel_cd = `channels_key_sales`.channel_cd) AS `keys`
+  LEFT JOIN  dw.dim_channel  AS `channels_key_channels` ON ((`keys`.`channels__channel_cd` = `channels_key_channels`.channel_cd)) GROUP BY 1)
+SELECT `fk_aggregate`.`sales__category_cd` `sales__category_cd`, `fk_aggregate`.`channels__budget` `channels__budget`  
+FROM  cte_0  AS `fk_aggregate` ORDER BY  1  ASC
+-- parameters: []

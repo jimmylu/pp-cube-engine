@@ -2,8 +2,8 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.14, public edition |
-| Date | 2026-12-04 |
+| Version | 0.15, public edition |
+| Date | 2026-12-08 |
 | Status | Describes the kernel as built. Where it speaks of the rest of the semantic layer, it says what is designed and what exists |
 
 Continuation of [Engine design](engine-design.md), whose chapters 0 to 4 come first; section numbers below 5 are in that document. The layer around the kernel is described in [Semantic layer design](semantic-layer.md).
@@ -171,7 +171,7 @@ The planner reaches the model through a set of traits. The adapter implements th
 | --- | --- | --- |
 | Model access | Definitions of cubes, dimensions, measures and segments by path; the kind of a member | Reads the contract types directly |
 | Member expressions | Compiles `{CUBE}.x` and `{member}` into the template and dependency list the planner wants | Parses the brace references and produces a template of the form `{arg:N}` |
-| Join graph | For a set of cubes, returns the join tree and whether each cube is multiplied | Shortest path over the join graph; the baseline has only many-to-one and one-to-one joins, so a unique path is returned and an ambiguous one is an error |
+| Join graph | For a set of cubes, returns the join tree and whether each cube is multiplied | A unique path is returned and an ambiguous one is an error. Whether a cube is multiplied follows the tree both ways, as the pinned planner's own `join_multiplication.rs` does: a many-to-one join repeats the cube it leads to and all beyond it, a one-to-many join repeats the cube it starts from and all before it |
 | Dialect tools | Time truncation, time zone conversion, timestamp conversion, interval arithmetic and so on | Calls `pp-cube-dialect` |
 | Template rendering | Renders a template by name | Calls `pp-cube-dialect` |
 | Query options | Converts Cube query JSON into the planner's query options | Field by field |
@@ -194,7 +194,7 @@ A dialect has three parts:
 
 | Engine | Template source | The project's own templates | Relation to Cube Core |
 | --- | --- | --- | --- |
-| Presto 0.296 | Base set 36, Cube's PrestoDB dialect 19 | None | Ninety-six cases, SQL equal |
+| Presto 0.296 | Base set 36, Cube's PrestoDB dialect 19 | None | One hundred and one cases, SQL equal |
 | Doris 2.1.8 | Cube has no Doris dialect. Base set 34, Cube's MySQL dialect 7 | 9: time zone conversion, truncation, timestamp casts, interval arithmetic, period from an origin, approximate distinct | Nothing to compare with; accepted by execution only |
 | Druid 26.0 | Base set 40, Cube's Druid dialect 7, Cube's MySQL dialect 1 (the time series) | 5: interval literal, period from an origin, approximate distinct, equality merge key, rolling window. Two more rewrite an upstream template: the merging `select` and the time series | Of ninety-two cases, sixty-one equal; three Cube Core refuses; twenty-eight its SQL fails on Druid |
 
@@ -401,8 +401,8 @@ Dependencies point one way: the semantic layer calls the kernel. Search and cont
 | --- | --- | --- |
 | Golden cases | "Model + query → SQL" stored per dialect; a change needs human review | Every pull request |
 | Determinism | The same case compiled once each by several processes | Every pull request |
-| Comparison with Cube Core | The same model and query given to Cube Core at the release of the pin; SQL and parameters compared, and Cube's SQL executed | Presto: ninety-six equal. Druid, in the same run as its execution: sixty-one equal, three refused, twenty-eight different and rejected by the engine |
-| Real engines, in containers | SQL compiled live runs on pinned Presto, Doris and Druid and is compared row by row with expected results worked out by hand | Presto 96 of 96, Doris 96 of 96, Druid 92 of 92 |
+| Comparison with Cube Core | The same model and query given to Cube Core at the release of the pin; SQL and parameters compared, and Cube's SQL executed | Presto: one hundred and one equal. Druid, in the same run as its execution: sixty-one equal, three refused, twenty-eight different and rejected by the engine |
+| Real engines, in containers | SQL compiled live runs on pinned Presto, Doris and Druid and is compared row by row with expected results worked out by hand | Presto 101 of 101, Doris 101 of 101, Druid 92 of 101 |
 | Validator | For each baseline constraint, a model built to break it | Every one is rejected, with the issue located at the field |
 | Access filters | A user filter with an "or" group plus security filters | The security conditions are always at the top-level "and" position |
 | A caller's path | The Java and the Python client each drive one example: compile through the service, execute on Presto, check the answers | Every relevant pull request |

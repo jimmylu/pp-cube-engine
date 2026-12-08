@@ -87,6 +87,11 @@ impl PlanError {
                     "Timestamp precision must be supported by the planner"
                 } else if error.message == "Expected one parameter but nothing found" {
                     "The filter requires a parameter"
+                } else if error.message.contains("that lead to row multiplication") {
+                    // The planner refuses a measure whose expression reads
+                    // dimensions of a cube the joins repeat.
+                    "A measure over dimensions of several cubes, where a join repeats the rows \
+                     of one of them, is not supported"
                 } else {
                     "The request must satisfy the planner's query rules"
                 };
@@ -153,7 +158,7 @@ pub fn plan(
     evaluator.check(query).map_err(PlanError::local)?;
     windows::check(model, query, dialect)?;
     granularities::check(model, query, dialect)?;
-    let joins = Rc::new(Joins::new(model.clone(), query)?);
+    let joins = Rc::new(Joins::new(model.clone(), query, dialect)?);
     let tools = Rc::new(Tools::new(evaluator.clone(), dialect, zone, joins.clone()));
     let security_context = Rc::new(Opaque);
     let options = Rc::new(Options::new(
@@ -339,6 +344,34 @@ fn upstream_user_conversion_names_logical_members_and_stage_without_raw_sql() {
     assert!(message.contains("sales.amount"));
     assert!(message.contains("query validation"));
     assert!(!message.contains("hidden_"));
+}
+
+// scenario: B2-JOIN-007
+#[test]
+fn the_planners_refusal_of_a_measure_over_repeated_rows_is_named() {
+    let query = Query {
+        measures: vec!["channels.pair".into()],
+        dimensions: vec!["sales.category_cd".into()],
+        ..Query::default()
+    };
+    for refused in [
+        "Dimension-only measure channels.pair references cubes [\"channels\", \"sales\"] \
+         that lead to row multiplication. Please rewrite it using sub query.",
+        "channels.pair references cubes (channels, sales) that lead to row multiplication. \
+         Please rewrite it using sub query.",
+    ] {
+        let PlanError::User(message) =
+            PlanError::upstream(CubeError::user(refused.into()), &query, "planning")
+        else {
+            panic!("expected a user error")
+        };
+        assert!(message.contains("repeats the rows"), "{message}");
+        assert!(message.contains("channels.pair"), "{message}");
+        assert!(message.contains("sales.category_cd"), "{message}");
+        // The planner's own wording, with the cubes it names, is not passed on.
+        assert!(!message.contains("sub query"), "{message}");
+        assert!(!message.contains("Dimension-only"), "{message}");
+    }
 }
 
 // scenario: B0-AGG-003

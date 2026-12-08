@@ -98,3 +98,8 @@ sl_collision_paid_by_line          compiled
 sl_paid_after_expenses_by_line     unsupported: The query gives another value where a filtered sum has none, which druid does not support: its planner drops the replacement and the answer has no value there
 sl_paid_growth_by_line             compiled
 security_on_projected_view         compiled
+one_to_many_sum                    unsupported: Cube `sale_channels` joins `sales` one_to_many, which druid does not support
+one_to_many_count                  unsupported: Cube `sale_channels` joins `sales` one_to_many, which druid does not support
+one_to_many_fact_measure           unsupported: Cube `sale_channels` joins `sales` one_to_many, which druid does not support
+one_to_many_both_sides             unsupported: Cube `sale_channels` joins `sales` one_to_many, which druid does not support
+one_to_many_filtered               unsupported: Cube `sale_channels` joins `sales` one_to_many, which druid does not support

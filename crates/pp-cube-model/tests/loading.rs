@@ -120,3 +120,51 @@ fn contract_types_can_be_shared_across_threads() {
     assert_send_sync::<Model>();
     assert_send_sync::<LoadError>();
 }
+
+// scenario: B2-MODEL-001
+#[test]
+fn a_one_to_many_join_loads_from_both_formats_and_survives_a_round_trip() {
+    let json = json!({
+        "cubes": [
+            {
+                "name": "channels",
+                "sql_table": "dw.dim_channel",
+                "data_source": "warehouse",
+                "joins": [{
+                    "name": "sales",
+                    "relationship": "one_to_many",
+                    "sql": "{CUBE}.channel_cd = {sales.channel_cd}"
+                }],
+                "dimensions": [
+                    {"name": "channel_cd", "sql": "{CUBE}.channel_cd", "type": "string", "primary_key": true}
+                ]
+            },
+            {
+                "name": "sales",
+                "sql_table": "dw.sales_dtl",
+                "data_source": "warehouse",
+                "dimensions": [
+                    {"name": "sale_id", "sql": "{CUBE}.sale_id", "type": "number", "primary_key": true},
+                    {"name": "channel_cd", "sql": "{CUBE}.channel_cd", "type": "string"}
+                ],
+                "measures": [{"name": "amount", "type": "sum", "sql": "{CUBE}.amount"}]
+            }
+        ]
+    })
+    .to_string();
+    let yaml = serde_norway::to_string(&serde_json::from_str::<serde_json::Value>(&json).unwrap())
+        .expect("the document is YAML");
+
+    let from_json = load_json(&json).expect("the JSON loads");
+    let from_yaml = load_yaml(&yaml).expect("the YAML loads");
+
+    assert_eq!(from_json, from_yaml);
+    assert_eq!(
+        from_json.cubes[0].joins[0].relationship,
+        pp_cube_model::Relationship::OneToMany
+    );
+    assert_eq!(
+        load_json(&serde_json::to_string(&from_json).unwrap()),
+        Ok(from_json)
+    );
+}

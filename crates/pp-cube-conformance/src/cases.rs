@@ -35,6 +35,8 @@ pub enum Group {
     EmptyPage,
     /// Business queries of a domain scenario.
     Domain,
+    /// Queries over a join that starts at a dimension's dataset.
+    OneToMany,
 }
 
 /// One case before a dialect gives it a fixture and a scenario.
@@ -707,6 +709,73 @@ fn matrix() -> Vec<Declared> {
     ]
 }
 
+/// Queries over a `one_to_many` join from the channels of the retail fixture
+/// to its sales. The sales are two of `C1` and one of `C2` in `TOY`, one of
+/// `C2` and two of `C3` in `BOOK`; the channels are `C1` with a budget of 100,
+/// `C2` with 200, `C3` with 300 and `C4` with 400, which has no sale.
+fn one_to_many() -> Vec<Declared> {
+    let group = |name: &'static str, query: &str, columns: &[&str], rows: Value| Declared {
+        group: Group::OneToMany,
+        ..retail(name, query, columns, rows)
+    };
+    vec![
+        // Each channel counts once in a category it has a sale in: summed over
+        // the joined rows the budgets would be 800 and 400. The channel without
+        // a sale is a category of its own. The order is by the budget, then by
+        // the category, so that no engine decides where a category that is not
+        // there comes.
+        group(
+            "one_to_many_sum",
+            r#"{"measures":["sale_channels.budget"],"dimensions":["sales.category_cd"],"order":[["sale_channels.budget","desc"],["sales.category_cd","asc"]]}"#,
+            &["sales__category_cd", "sale_channels__budget"],
+            json!([["BOOK", 500], [null, 400], ["TOY", 300]]),
+        ),
+        // Two channels in each category, however many sales they have there, and
+        // the channel without a sale in a category of its own.
+        group(
+            "one_to_many_count",
+            r#"{"measures":["sale_channels.channel_count"],"dimensions":["sales.category_cd"],"order":[["sale_channels.channel_count","desc"],["sales.category_cd","asc"]]}"#,
+            &["sales__category_cd", "sale_channels__channel_count"],
+            json!([["BOOK", 2], ["TOY", 2], [null, 1]]),
+        ),
+        // The sales are not repeated, so they aggregate in the same SELECT; a
+        // channel without a sale is read with no value.
+        group(
+            "one_to_many_fact_measure",
+            r#"{"measures":["sales.amount"],"dimensions":["sale_channels.channel_name"],"order":[["sale_channels.channel_name","asc"]]}"#,
+            &["sale_channels__channel_name", "sales__amount"],
+            json!([
+                ["other", null],
+                ["partner", 110],
+                ["store", 12],
+                ["web", 30]
+            ]),
+        ),
+        // Each side is aggregated on its own and the two meet on the category:
+        // 500 and 300, where the joined rows would give 800 and 400. The channel
+        // without a sale is a category of its own, with its budget and no amount;
+        // the order is by the budget, then by the category.
+        group(
+            "one_to_many_both_sides",
+            r#"{"measures":["sale_channels.budget","sales.amount"],"dimensions":["sales.category_cd"],"order":[["sale_channels.budget","desc"],["sales.category_cd","asc"]]}"#,
+            &[
+                "sales__category_cd",
+                "sale_channels__budget",
+                "sales__amount",
+            ],
+            json!([["BOOK", 500, 115], [null, 400, null], ["TOY", 300, 37]]),
+        ),
+        // A filter on a dimension of the fact keeps the channels that have a
+        // sale in it: `C1` and `C2`, each once.
+        group(
+            "one_to_many_filtered",
+            r#"{"measures":["sale_channels.budget"],"filters":[{"member":"sales.category_cd","operator":"equals","values":["TOY"]}]}"#,
+            &["sale_channels__budget"],
+            json!([[300]]),
+        ),
+    ]
+}
+
 pub fn declared() -> Vec<Declared> {
     let mut cases = temporal();
     cases.extend(matrix());
@@ -715,5 +784,6 @@ pub fn declared() -> Vec<Declared> {
     cases.extend(views());
     cases.extend(crate::insurance::cases());
     cases.extend(crate::semantic::cases());
+    cases.extend(one_to_many());
     cases
 }
