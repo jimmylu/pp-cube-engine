@@ -1217,3 +1217,51 @@ WHERE ("product_rows".line_of_business = ?)
 GROUP BY 1
 ORDER BY  1  ASC
 -- parameters: ["MOTOR"]
+
+-- one_to_many_count
+SELECT "sales".category_cd "sales__category_cd", COUNT(DISTINCT "sale_channels".channel_cd) "sale_channels__channel_count" 
+FROM  druid.dim_sale_channel  AS "sale_channels"
+LEFT JOIN  druid.sales_dtl  AS "sales" ON "sale_channels".channel_cd = "sales".channel_cd
+GROUP BY 1
+ORDER BY  2  DESC,  1  ASC
+-- parameters: []
+
+-- one_to_many_fact_measure
+SELECT "sale_channels".channel_name "sale_channels__channel_name", sum("sales".amount) "sales__amount" 
+FROM  druid.dim_sale_channel  AS "sale_channels"
+LEFT JOIN  druid.sales_dtl  AS "sales" ON "sale_channels".channel_cd = "sales".channel_cd
+GROUP BY 1
+ORDER BY  1  ASC
+-- parameters: []
+
+-- one_to_many_both_sides
+ WITH 
+cte_0 AS (  SELECT "sales".category_cd "sales__category_cd", sum("sales".amount) "sales__amount" 
+  FROM  druid.sales_dtl  AS "sales"
+  GROUP BY 1),
+cte_1 AS (  SELECT "keys"."sales__category_cd" "sales__category_cd", sum("sale_channels_key_sale_channels".budget) "sale_channels__budget" 
+  FROM (SELECT DISTINCT "sale_channels_key_sales".category_cd "sales__category_cd", "sale_channels_key_sale_channels".channel_cd "sale_channels__channel_cd" 
+  FROM  druid.dim_sale_channel  AS "sale_channels_key_sale_channels"
+  LEFT JOIN  druid.sales_dtl  AS "sale_channels_key_sales" ON "sale_channels_key_sale_channels".channel_cd = "sale_channels_key_sales".channel_cd) AS "keys"
+  LEFT JOIN  druid.dim_sale_channel  AS "sale_channels_key_sale_channels" ON (("keys"."sale_channels__channel_cd" = "sale_channels_key_sale_channels".channel_cd))
+  GROUP BY 1)
+SELECT "full_aggregate"."sales__category_cd" "sales__category_cd", "full_aggregate"."sale_channels__budget" "sale_channels__budget", "full_aggregate"."sales__amount" "sales__amount" 
+FROM (SELECT COALESCE("q_l"."sales__category_cd", "q_r"."sales__category_cd") "sales__category_cd", MAX("q_l"."sales__amount") "sales__amount", MAX("q_r"."sale_channels__budget") "sale_channels__budget" 
+FROM  cte_0  AS "q_l"
+FULL JOIN  cte_1  AS "q_r" ON ("q_l"."sales__category_cd" = "q_r"."sales__category_cd")
+GROUP BY 1) AS "full_aggregate"
+GROUP BY 1, 2, 3
+ORDER BY  2  DESC,  1  ASC
+-- parameters: []
+
+-- one_to_many_filtered
+ WITH 
+cte_0 AS (  SELECT sum("sale_channels_key_sale_channels".budget) "sale_channels__budget" 
+  FROM (SELECT DISTINCT "sale_channels_key_sale_channels".channel_cd "sale_channels__channel_cd" 
+  FROM  druid.dim_sale_channel  AS "sale_channels_key_sale_channels"
+  LEFT JOIN  druid.sales_dtl  AS "sale_channels_key_sales" ON "sale_channels_key_sale_channels".channel_cd = "sale_channels_key_sales".channel_cd
+  WHERE ("sale_channels_key_sales".category_cd = ?)) AS "keys"
+  LEFT JOIN  druid.dim_sale_channel  AS "sale_channels_key_sale_channels" ON (("keys"."sale_channels__channel_cd" = "sale_channels_key_sale_channels".channel_cd)))
+SELECT "fk_aggregate"."sale_channels__budget" "sale_channels__budget" 
+FROM  cte_0  AS "fk_aggregate"
+-- parameters: ["TOY"]
