@@ -2,31 +2,31 @@
 
 The interface of a read-only service for the assets of a release, for the catalog, generated model and lineage pages of the product's first step. The owner chose this as the next piece of work on 2026-12-08: the interface is designed here and in `docs/design/semantic-layer.md` 7.4, and one change builds it afterwards. Nothing is built by this change.
 
-## What is decided, and what is open
+## What is decided
 
-Decided by the owner: a read-only service for the assets of a release; the interface first, then one change; no identity and no permission in it.
+Decided by the owner on 2026-12-08: a read-only service for the assets of a release; the interface first, then one change; no identity and no permission in it.
 
-Open for the owner, with what is recommended:
+Decided by the owner on 2026-12-09, as recommended:
 
-| # | Question | Recommended | The other way |
-| --- | --- | --- | --- |
-| 1 | Where does it run? | A process of its own, `ppcube-catalogue-service`, from the same image as the other two services and with a token of its own | A second gRPC service in `ppcube-metric-service`, sharing its listener, token and release cache |
-| 2 | How are the answers shaped? | Identifiers, kinds and outcomes as typed fields; documents and what is derived from them as JSON strings, as the metric service does | Typed messages throughout |
-| 3 | Does the first build carry the list of releases and the checks a release kept? | Yes: a page cannot choose a version without the first, and the Quality tab is the second | Leave both to later changes |
+| # | Question | Decision |
+| --- | --- | --- |
+| 1 | Where does it run? | A process of its own, `ppcube-catalogue-service`, from the same image as the other two services and with a token of its own |
+| 2 | How are the answers shaped? | Identifiers, kinds and outcomes as typed fields; documents and what is derived from them as JSON strings, as the metric service does |
+| 3 | Does the first build carry the list of releases and the checks a release kept? | Yes |
 
-The rest of this document describes the service as recommended.
+The rest of this document describes the service as decided.
 
 ## Where it runs
 
 The logic is a library, `pp-semantic-catalogue`: it opens a release, holds it to its record, and answers questions about its assets. The gRPC service is a thin layer over it, as `pp-semantic-service` is over `pp-semantic-compute`.
 
-A process of its own is recommended for the reasons that made the metric service one (decision 14), turned to this service:
+It runs as a process of its own, for the reasons that made the metric service one (decision 14), turned to this service:
 
 - It needs no engine and so holds no credential of one. The process a browser reaches through the gateway for reading definitions is not the process that holds connections to engines.
 - Its token can be given to callers that may read definitions and not ask metrics.
 - Reading definitions is light and frequent; computing is heavy and bounded by engines. In one process the first would wait behind the second.
 
-What speaks for one process is fewer pieces to deploy and one release read once. Since the logic is a library and the gRPC layer is small, the choice can be changed later without touching the library.
+Since the logic is a library and the gRPC layer is small, it could be hosted in `ppcube-metric-service` later without touching the library.
 
 ## What it reads
 

@@ -600,7 +600,7 @@ A release that is not there, not complete or not what its record names is a fail
 | `GetGeneratedModel` | The cubes and views of the release's model and the binding file, as the files the release wrote: all of them as a list, or one by name with its text |
 | `GetLineage` | The references of the release's semantic model as a graph of assets and tables; for a named asset, what it refers to, what refers to it, and what it rests on and what rests on it through any number of steps |
 
-A refusal and a failure are results, as in 7.2: an object or a file the release does not have is a refusal, a release that cannot be opened is a failure of the release, and a request without a release is an invalid argument. The listener is protected as the metric service's is, and a line of log holds no definition.
+A refusal and a failure are results, as in 7.2: an object or a file the release does not have is a refusal, a release that cannot be opened is a failure of the release, and a request without a release is an invalid argument. The listener is protected as the metric service's is, and a line of log holds no definition. Identifiers, kinds and outcomes are typed fields; documents and what is derived from them are JSON strings, as in the metric service. The first build carries all five calls.
 
 What the catalogue derives for a kind:
 
@@ -632,7 +632,7 @@ What the catalogue derives for a kind:
 
 **What it does not do.** It reaches no engine: no data, no structure of a table, no profile of a column. It reads no draft, no change unit and no index database, and it writes nothing. It does not know who asks: the token admits a caller, as in 7.2, and nothing is filtered by caller. It takes no phrase and does not search. It does not say which version is in effect, and it does not keep the versions of an object across releases or the change units that touched it. Beyond what rests on an object, it does not compute the product's impact list: the groups granted a metric and the checks that would have to run again are not in a release.
 
-**Where it runs.** The logic is a library of its own, `pp-semantic-catalogue`, and the gRPC layer is thin over it. It is recommended that it run as a process of its own, `ppcube-catalogue-service`, from the same image as the other two services and with a token of its own: it then needs no engine and holds no credential of one, a caller may be given the right to read definitions without the right to ask metrics, and reading definitions does not wait behind computing. The alternative is a second gRPC service in `ppcube-metric-service`, sharing its listener, token and cache: that is fewer pieces to deploy, and the choice can be changed later, since the logic is a library. The owner decides between the two.
+**Where it runs.** The logic is a library of its own, `pp-semantic-catalogue`, and the gRPC layer is thin over it. The service runs as a process of its own, `ppcube-catalogue-service`, from the same image as the other two services and with a token of its own: it needs no engine and holds no credential of one, a caller may be given the right to read definitions without the right to ask metrics, and reading definitions does not wait behind computing. Since the logic is a library, it could be hosted in `ppcube-metric-service` later without touching it.
 
 ## 8 Technical structure
 
@@ -764,8 +764,14 @@ Decided by the owner on 2026-12-08:
 | --- | --- |
 | 27 | The next piece of work is a read-only service for the assets of a release: the interface is designed first (7.4), then one change builds it. The service carries no identity and no permission |
 
+Decided by the owner on 2026-12-09:
+
+| # | Decision |
+| --- | --- |
+| 28 | The service for the assets of a release runs as a process of its own, `ppcube-catalogue-service`, with a token of its own; its logic is a library of its own, `pp-semantic-catalogue` (7.4) |
+| 29 | Its answers hold identifiers, kinds and outcomes as typed fields and documents as JSON strings, as the metric service does (7.4) |
+| 30 | The first build carries all five calls, the list of releases and the checks a release kept included (7.4) |
+
 ## 11 Open
 
-Three points of 7.4 are open for the owner: where the service runs, as a process of its own or as a second service in the metric service; whether its answers are typed throughout or hold documents as JSON strings, as the metric service does; and whether the first build carries the list of releases and the checks a release kept.
-
-The nine questions that stood here were decided as decisions 18 to 26. Decision 26 is built for a metric on one view; decisions 21 to 25 are designed and not built; what building them raises is added here.
+Nothing is open at this version: the nine questions that stood here were decided as decisions 18 to 26, and the three points of 7.4 as decisions 28 to 30. Decision 26 is built for a metric on one view; decisions 21 to 25 are designed and not built; what building them raises is added here.
