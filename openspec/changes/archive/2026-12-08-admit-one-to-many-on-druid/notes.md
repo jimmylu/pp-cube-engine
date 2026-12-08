@@ -1,7 +1,7 @@
 # Notes
 
 ## Done
-- Druid answers a `one_to_many` join: the five cases are in its manifest and execute on Druid 26.0.0.
+- Druid answers a `one_to_many` join: the four cases over the join are in its manifest and execute on Druid 26.0.0. The fifth, the repeated cube's sum by a category alone, is left to Presto and Doris.
 - The refusal of a dialect that declares it cannot answer the join stays in the kernel, and is tested with a dialect built from the Druid templates.
 
 ## Verified
