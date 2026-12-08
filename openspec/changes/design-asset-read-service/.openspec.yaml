@@ -1,0 +1,6 @@
+schema: spec-driven
+created: 2026-12-08
+# The interface of a read-only service for the assets of a release, written
+# into the design. It adds no behaviour, so there is no requirement to state
+# or test here; the change that builds the service states them.
+skip_specs: true

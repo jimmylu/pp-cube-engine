@@ -2,8 +2,8 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.27, public edition |
-| Date | 2026-12-08 |
+| Version | 0.28, public edition |
+| Date | 2026-12-09 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
 | Companion documents | [Engine design](engine-design.md) and [Engine kernel design](engine-kernel.md), which describe the compile kernel this layer is built around |
@@ -577,6 +577,63 @@ Who a person is comes from an identity provider outside the layer. What they may
 
 Explicit denial wins, layers intersect, and what cannot be decided is refused. Permission to manage a definition is not permission to see data.
 
+### 7.4 The assets of a release, as a read service
+
+The catalog of the product's first step needs what a release holds, offered to a caller in another process: every object of the release, the model generated from it, and what refers to what. That is a read-only service, `CatalogueService` (gRPC, package `ppcube.catalogue.v1`), designed on 2026-12-08 and not built. It adds no rule about assets: what it returns is what the release recorded and what the catalogue derives from it.
+
+**What it reads.** Everything comes from one release, named by business line and version as in 7.2, and from nowhere else:
+
+- the definitions, from `releases/<version>/assets/<kind>/<id>.yaml`, each held to the digest its record states;
+- the binding file, held to its digest;
+- the generated model, from `models/<version>/…`, complete by its manifest and held to the model's digest, as a snapshot is (7.1);
+- the report of the data checks, when the record names one, held to its digest.
+
+A release that is not there, not complete or not what its record names is a failure of the release, as in 7.2. The catalogue is rebuilt from the released texts by the function the release used, so a release whose assets do not load, or whose catalogue has findings of the second tier, is such a failure too. The model is read from the release and not projected again: a release stays a function of files. A release is opened when first asked for and kept, as a snapshot is.
+
+**Calls.**
+
+| Call | Returns |
+| --- | --- |
+| `ListReleases` | The versions of a business line whose record and model manifest are there, each with the model's digest, the number of assets of each kind, and how the data checks ended, if a report was kept |
+| `ListObjects` | Every asset of a release, or of one kind, by kind in the order of the chain and then by id, each with its version, name, owner and what it generates: a cube, a Cube view, a measure on a view, or nothing |
+| `GetObject` | One asset: the file as released and the same document as JSON; what the catalogue derives for its kind; and the entries of the release's check report that are about it |
+| `GetGeneratedModel` | The cubes and views of the release's model and the binding file, as the files the release wrote: all of them as a list, or one by name with its text |
+| `GetLineage` | The references of the release's semantic model as a graph of assets and tables; for a named asset, what it refers to, what refers to it, and what it rests on and what rests on it through any number of steps |
+
+A refusal and a failure are results, as in 7.2: an object or a file the release does not have is a refusal, a release that cannot be opened is a failure of the release, and a request without a release is an invalid argument. The listener is protected as the metric service's is, and a line of log holds no definition.
+
+What the catalogue derives for a kind:
+
+| Kind | Derives |
+| --- | --- |
+| Dimension | Nothing beyond its document: the values, the attributes and the parent are as declared |
+| Dataset | For each field, the dimension it stands for and the column it reads: the column of its name, or the columns its `expr` names as `{CUBE}.column`; for each measure, the field it aggregates |
+| Analysis view | The members it offers, each with the path, the dataset it comes from and the dimension a field stands for; and the dimensions of the release that no field of the view stands for |
+| Business metric | Its implementations in the order they are tried, with profile, coverage, dimensions, what each computes and in what it differs from the primary: the binding file's own content, which is what `GetMetric` returns |
+| Technical metric | The effective definition as text; in what it differs from the primary implementation; the measure it generates on its view |
+| Baseline | The technical metrics reconciled with it |
+
+**Lineage** is read from the semantic model and not from the generated one: only there are the business metric, the dimension and the baseline. The nodes are the six kinds of asset and the tables the datasets read; a table is named by its data source and its table. These are the references, and every name in them is one the second tier has resolved:
+
+| From | To | How |
+| --- | --- | --- |
+| Dataset | Table | it reads it |
+| Dataset | Dimension | a field stands for it |
+| Dataset | Dataset | a join to it |
+| Analysis view | Dataset | it starts at it, or reaches it on a path |
+| Analysis view | Dimension | a field stands for it in this view |
+| Technical metric | Business metric | it implements it |
+| Technical metric | Analysis view | it is defined on it |
+| Technical metric | Technical metric | an input is it |
+| Technical metric | Baseline | it is reconciled with it |
+| Baseline | Business metric | it holds values of it |
+| Baseline | Dimension | a row is sliced by it |
+| Dimension | Dimension | it is its parent |
+
+**What it does not do.** It reaches no engine: no data, no structure of a table, no profile of a column. It reads no draft, no change unit and no index database, and it writes nothing. It does not know who asks: the token admits a caller, as in 7.2, and nothing is filtered by caller. It takes no phrase and does not search. It does not say which version is in effect, and it does not keep the versions of an object across releases or the change units that touched it. Beyond what rests on an object, it does not compute the product's impact list: the groups granted a metric and the checks that would have to run again are not in a release.
+
+**Where it runs.** The logic is a library of its own, `pp-semantic-catalogue`, and the gRPC layer is thin over it. It is recommended that it run as a process of its own, `ppcube-catalogue-service`, from the same image as the other two services and with a token of its own: it then needs no engine and holds no credential of one, a caller may be given the right to read definitions without the right to ask metrics, and reading definitions does not wait behind computing. The alternative is a second gRPC service in `ppcube-metric-service`, sharing its listener, token and cache: that is fewer pieces to deploy, and the choice can be changed later, since the logic is a library. The owner decides between the two.
+
 ## 8 Technical structure
 
 ### 8.1 Components
@@ -701,6 +758,14 @@ Decided by the owner on 2026-12-07:
 | 25 | Dimensions and business metrics are shared between business lines through a shared space that is released by itself; the release of a business line pins a version of it (8.2) |
 | 26 | An input may say that it counts as zero where it has no value: `fill_nulls_with: 0`, on the input, zero only, never on a denominator (4.2) |
 
+Decided by the owner on 2026-12-08:
+
+| # | Decision |
+| --- | --- |
+| 27 | The next piece of work is a read-only service for the assets of a release: the interface is designed first (7.4), then one change builds it. The service carries no identity and no permission |
+
 ## 11 Open
 
-Nothing is open at this version: the nine questions that stood here were decided as decisions 18 to 26. Decision 26 is built for a metric on one view; decisions 21 to 25 are designed and not built; what building them raises is added here.
+Three points of 7.4 are open for the owner: where the service runs, as a process of its own or as a second service in the metric service; whether its answers are typed throughout or hold documents as JSON strings, as the metric service does; and whether the first build carries the list of releases and the checks a release kept.
+
+The nine questions that stood here were decided as decisions 18 to 26. Decision 26 is built for a metric on one view; decisions 21 to 25 are designed and not built; what building them raises is added here.
