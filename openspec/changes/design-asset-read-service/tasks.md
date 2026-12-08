@@ -9,4 +9,4 @@
 
 - `openspec validate design-asset-read-service --strict`
 - `scripts/dev checkpoint`, then `scripts/dev deliver`. The check is the short one for documentation.
-- Archived in the same pull request.
+- Archived when the owner has answered the three open points, in the pull request that writes the answers into 7.4.
