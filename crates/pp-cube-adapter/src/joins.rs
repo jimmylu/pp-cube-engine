@@ -1077,9 +1077,23 @@ fn a_window_or_a_shift_over_repeated_rows_is_refused_by_name() {
     assert!(joins.try_build(&[channels, sales]).is_ok());
 }
 
+/// A dialect that declares it cannot answer a `one_to_many` join: the Druid
+/// templates with the one feature no shipped dialect declares today.
+#[cfg(test)]
+fn refuses_one_to_many() -> &'static Dialect {
+    let data = include_str!("../../../templates/druid.yaml").replace(
+        "refuses: [ungrouped, zero-for-filtered-sum]",
+        "refuses: [ungrouped, zero-for-filtered-sum, one-to-many]",
+    );
+    Box::leak(Box::new(
+        Dialect::from_data("druid-without-one-to-many", &data, false, &[])
+            .expect("the dialect loads"),
+    ))
+}
+
 // scenario: B2-JOIN-003
 #[test]
-fn a_dialect_that_does_not_admit_one_to_many_refuses_it_by_name() {
+fn a_dialect_that_declares_it_cannot_answer_the_join_refuses_it_by_name() {
     let model = Arc::new(pp_cube_model::load_yaml(ONE_TO_MANY_MODEL).unwrap());
     let query = Query {
         measures: vec!["channels.budget".into()],
@@ -1090,24 +1104,33 @@ fn a_dialect_that_does_not_admit_one_to_many_refuses_it_by_name() {
         JoinHintItem::Single("channels".to_owned()),
         JoinHintItem::Single("sales".to_owned()),
     ];
-    let joins = Joins::new(model, &query, dialect(pp_cube_dialect::DialectId::Druid)).unwrap();
+    let joins = Joins::new(model.clone(), &query, refuses_one_to_many()).unwrap();
     assert!(joins.try_build(&hints).is_err());
     let error = joins.finish(Ok(()), &query, "planning").unwrap_err();
     assert!(
-        matches!(&error, PlanError::Unsupported(message) if message.contains("one_to_many") && message.contains("druid")),
+        matches!(&error, PlanError::Unsupported(message) if message.contains("one_to_many") && message.contains("druid-without-one-to-many")),
         "{error:?}"
     );
     // A query that does not need the join is not refused for it.
-    let query = Query {
+    let alone = Query {
         measures: vec!["sales.amount".into()],
         ..Query::default()
     };
-    let model = Arc::new(pp_cube_model::load_yaml(ONE_TO_MANY_MODEL).unwrap());
-    let joins = Joins::new(model, &query, dialect(pp_cube_dialect::DialectId::Druid)).unwrap();
+    let joins = Joins::new(model.clone(), &alone, refuses_one_to_many()).unwrap();
     assert!(joins
         .try_build(&[JoinHintItem::Single("sales".to_owned())])
         .is_ok());
-    assert!(joins.finish(Ok(()), &query, "planning").is_ok());
+    assert!(joins.finish(Ok(()), &alone, "planning").is_ok());
+    // Every dialect the kernel ships answers the join.
+    for id in [
+        pp_cube_dialect::DialectId::Presto,
+        pp_cube_dialect::DialectId::Doris,
+        pp_cube_dialect::DialectId::Druid,
+    ] {
+        let joins = Joins::new(model.clone(), &query, dialect(id)).unwrap();
+        assert!(joins.try_build(&hints).is_ok(), "{id:?}");
+        assert!(joins.finish(Ok(()), &query, "planning").is_ok(), "{id:?}");
+    }
 }
 
 // scenario: B0-RESULT-002

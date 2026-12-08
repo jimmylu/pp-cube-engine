@@ -2,8 +2,8 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.8, public edition |
-| Date | 2026-12-08 (0.7: 2026-12-03; 0.5: 2026-12-01; 0.4: 2026-11-19) |
+| Version | 0.9, public edition |
+| Date | 2026-12-08 (0.8: 2026-12-08; 0.7: 2026-12-03; 0.5: 2026-12-01; 0.4: 2026-11-19) |
 | Scope | The compile kernel inside the metric semantic layer: its contract, and the Rust implementation that compiles a query into physical SQL |
 | Contract basis | The Cube (cube.dev) data model and query format |
 | Reused open source | Cube's Rust planner `cubesqlplanner`, pinned to commit `486f0d26` (Cube release 1.8.28), Apache-2.0 |
@@ -36,8 +36,8 @@ Two things changed. The project's scope widened on 2026-12-01 from a compile ker
 2. **The kernel's contract is Cube's model format and query format.** The baseline narrows them and does not extend them. A concept Cube does not have, such as a business metric or a dimension shared across datasets, lives in the layer above and is projected to a valid Cube model. Projection exists and is executed: Cube Core loads a projected model as its own.
 3. **The Rust kernel is "the upstream planner as it is, plus our own adapter layer".** This route is built: both baseline levels are delivered on three engines, `vendor/` is read-only and no upstream line is changed.
 4. **The adapter is this project's own.** 0.4 planned to copy upstream's test fixtures and rework them. That was not done; the fixtures served as a reference for how the interfaces are used, and the repository holds no file copied from upstream.
-5. **Both baseline levels are delivered, and a third is begun.** Of one hundred and one shared execution cases, Presto 0.296 and Doris 2.1.8 execute all; Druid 26.0 executes ninety-two and refuses the other nine by name: three ungrouped queries, one that gives a zero where a filtered sum has no value, which Druid's planner drops, and the five that need a `one_to_many` join.
-6. **Agreement with Cube Core is "equal, or better with evidence".** On Presto the SQL of all one hundred and one cases equals Cube Core 1.8.28 but for its default row limit. On Druid sixty-one are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-eight. Those twenty-eight are the kernel's own, and every run checks the claim against Cube Core and Druid.
+5. **Both baseline levels are delivered, and a third is begun.** Of one hundred shared execution cases, Presto 0.296 and Doris 2.1.8 execute all; Druid 26.0 executes ninety-six and refuses the other four by name: three ungrouped queries, and one that gives a zero where a filtered sum has no value, which Druid's planner drops.
+6. **Agreement with Cube Core is "equal, or better with evidence".** On Presto the SQL of all one hundred cases equals Cube Core 1.8.28 but for its default row limit. On Druid sixty-four are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-nine. Those twenty-nine are the kernel's own, and every run checks the claim against Cube Core and Druid.
 7. **The kernel compiles and does not execute.** Execution is designed to be in this project, in the semantic layer's execution component, never in the kernel. It is not built: today a caller executes the SQL, as the example and the integration kit do.
 
 ## 1 Order and scope
@@ -96,9 +96,9 @@ The findings above are from before the kernel was built and are kept as the basi
 
 | Finding | How it is verified |
 | --- | --- |
-| The dialect templates work on three engines | One hundred and one shared execution cases are compiled live and executed on disposable Presto 0.296, Doris 2.1.8 and Druid 26.0.0, and compared row by row with expected results |
-| Output agrees with Cube Core | The same model and query go to Cube Core 1.8.28, the release of the pinned commit. On Presto, SQL and parameters are equal for all one hundred and one cases but for the `LIMIT 10000` Cube's API layer adds |
-| On Druid the kernel can do more than Cube Core | Cube Core refuses three cases and writes SQL Druid rejects for twenty-eight. A case states the relation, and the check verifies it every run (kernel design 6.3) |
+| The dialect templates work on three engines | One hundred shared execution cases are compiled live and executed on disposable Presto 0.296, Doris 2.1.8 and Druid 26.0.0, and compared row by row with expected results |
+| Output agrees with Cube Core | The same model and query go to Cube Core 1.8.28, the release of the pinned commit. On Presto, SQL and parameters are equal for all one hundred cases but for the `LIMIT 10000` Cube's API layer adds |
+| On Druid the kernel can do more than Cube Core | Cube Core refuses three cases and writes SQL Druid rejects for twenty-nine. A case states the relation, and the check verifies it every run (kernel design 6.3) |
 | It builds on Linux and aarch64 | The whole test suite, goldens included, runs on aarch64; the image is built for amd64 and arm64 |
 | Output is deterministic | Every golden case is compiled by several processes and compared |
 | A domain scenario works | A property-insurance model of nine cubes and two views: of thirty-three business questions twenty-six compile, fifteen of them executed on the engines |
@@ -216,7 +216,7 @@ The baseline follows Cube's behaviour on these points:
 Where the kernel differs from Cube on purpose, as the guide lists for callers:
 
 - **No default row limit.** Cube's API layer adds `LIMIT 10000` to a query without a limit. That is the Node layer's doing, not the planner's, and the kernel adds none.
-- **It refuses some queries Cube compiles**, by name: a filter on a count over rows a join repeats; a rolling or shifted measure over rows a join repeats; a rolling or shifted measure without a time dimension; intervals in weeks or quarters on Presto; a rolling range that does not start at the start of a period; a `one_to_many` join on Druid.
+- **It refuses some queries Cube compiles**, by name: a filter on a count over rows a join repeats; a rolling or shifted measure over rows a join repeats; a rolling or shifted measure without a time dimension; intervals in weeks or quarters on Presto; a rolling range that does not start at the start of a period.
 - **On Druid it compiles some queries Cube does not** (kernel design 6.3).
 
 ### 3.7 Baseline levels (as implemented)
@@ -232,7 +232,7 @@ Where the kernel differs from Cube on purpose, as the guide lists for callers:
 | **B1** | Detail queries (`ungrouped`) | Delivered | Delivered | **Refused**: a Druid scan orders by time only |
 | **B1** | `count_distinct_approx` | Delivered | Delivered | Delivered; Cube's Druid dialect has none |
 | **B1** | Declared granularities | Delivered; an offset in weeks or quarters refused | Delivered | Delivered; same refusal |
-| **B2** | A `one_to_many` join from a dimension's dataset to a fact; measures over the rows it repeats | Delivered | Delivered | **Refused**: the fact stands on the right of the join, which Druid has not been run at size with |
+| **B2** | A `one_to_many` join from a dimension's dataset to a fact; measures over the rows it repeats | Delivered | Delivered | Delivered; the fact stands on the right of the join, and the four cases execute on Druid 26.0.0 |
 | Not done | Calendar cubes; `compareDateRange`; relative dates; granularities finer than a day | — | — | — |
 | Outside the baseline | Pre-aggregations, access policies and masking, `case`, geo types, subquery dimensions, hierarchies | Cube supports them; not used | | |
 | Carried above | Business metrics, shared dimensions, the time member of a metric, additivity, structured filters on measures, mandatory filters, several implementations of one metric | Cube has none; the semantic layer carries them and projects to a valid Cube model | | |

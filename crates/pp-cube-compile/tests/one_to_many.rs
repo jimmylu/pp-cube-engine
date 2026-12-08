@@ -129,17 +129,21 @@ fn a_filter_on_a_count_of_repeated_rows_is_refused_by_name() {
     assert!(message.contains("one_to_many"), "{message}");
 }
 
-// scenario: B2-JOIN-003
 #[test]
-fn druid_refuses_the_join_by_name_and_a_query_that_does_not_need_it() {
-    let message = failure(
-        DialectId::Druid,
-        r#"{"measures":["sales.amount"],"dimensions":["channels.channel_name"]}"#,
+fn druid_answers_the_join_as_the_other_engines_do() {
+    let query = r#"{"measures":["sales.amount"],"dimensions":["channels.channel_name"],"order":[["channels.channel_name","asc"]]}"#;
+    let druid = compile_with(DialectId::Druid, query).expect("Druid compiles it");
+    assert!(
+        druid.sql.contains(
+            "FROM  dw.dim_channel  AS \"channels\"\nLEFT JOIN  dw.sales_dtl  AS \"sales\""
+        ),
+        "{}",
+        druid.sql
     );
-    assert!(message.contains("one_to_many"), "{message}");
-    assert!(message.contains("druid"), "{message}");
-    // A query that reads one cube does not need the join, and is not refused.
-    assert!(compile_with(DialectId::Druid, r#"{"measures":["sales.amount"]}"#).is_ok());
+    // And the repeated cube's measure over its distinct keys.
+    let query = r#"{"measures":["channels.budget"],"dimensions":["sales.category_cd"],"order":[["sales.category_cd","asc"]]}"#;
+    let druid = compile_with(DialectId::Druid, query).expect("Druid compiles it");
+    assert!(druid.sql.contains("DISTINCT"), "{}", druid.sql);
 }
 
 // scenario: B2-JOIN-008

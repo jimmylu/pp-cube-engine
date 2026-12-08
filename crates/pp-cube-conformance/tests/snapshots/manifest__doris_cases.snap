@@ -1104,17 +1104,6 @@ LEFT JOIN  dw.ins_product  AS `product_rows` ON `policy_rows`.product_cd = `prod
 WHERE (`product_rows`.line_of_business = ?) GROUP BY 1 ORDER BY  1  ASC
 -- parameters: ["MOTOR"]
 
--- one_to_many_sum
- WITH 
-cte_0 AS (  SELECT `keys`.`sales__category_cd` `sales__category_cd`, sum(`sale_channels_key_sale_channels`.budget) `sale_channels__budget`  
-  FROM (SELECT DISTINCT `sale_channels_key_sales`.category_cd `sales__category_cd`, `sale_channels_key_sale_channels`.channel_cd `sale_channels__channel_cd`  
-  FROM  dw.dim_sale_channel  AS `sale_channels_key_sale_channels`
-  LEFT JOIN  dw.sales_dtl  AS `sale_channels_key_sales` ON `sale_channels_key_sale_channels`.channel_cd = `sale_channels_key_sales`.channel_cd) AS `keys`
-  LEFT JOIN  dw.dim_sale_channel  AS `sale_channels_key_sale_channels` ON ((`keys`.`sale_channels__channel_cd` = `sale_channels_key_sale_channels`.channel_cd)) GROUP BY 1)
-SELECT `fk_aggregate`.`sales__category_cd` `sales__category_cd`, `fk_aggregate`.`sale_channels__budget` `sale_channels__budget`  
-FROM  cte_0  AS `fk_aggregate` ORDER BY  2  DESC,  1  ASC
--- parameters: []
-
 -- one_to_many_count
 SELECT `sales`.category_cd `sales__category_cd`, COUNT(DISTINCT `sale_channels`.channel_cd) `sale_channels__channel_count`  
 FROM  dw.dim_sale_channel  AS `sale_channels`

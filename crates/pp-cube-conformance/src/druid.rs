@@ -104,6 +104,8 @@ pub fn cube_core(case: &str) -> Option<&'static str> {
         | "security_region_across_facts"
         | "sl_paid_change_by_line"
         | "sl_paid_growth_by_line" => Some("differs"),
+        // Two statements merged over shared keys, as the cases above.
+        "one_to_many_both_sides" => Some("differs"),
         // A rolling window: Cube writes its time series in a form Druid cannot
         // parse, and joins it on a range of time. A window over a range with
         // no granularity has no series, and equals Cube Core.

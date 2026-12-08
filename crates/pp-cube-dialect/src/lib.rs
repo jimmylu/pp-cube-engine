@@ -172,7 +172,10 @@ pub fn dialect(id: DialectId) -> Result<&'static Dialect, DialectError> {
 }
 
 impl Dialect {
-    fn from_data(
+    /// A dialect from its data file: the templates and settings of one engine.
+    /// The kernel builds its three from the files beside it; a caller that holds
+    /// templates of its own may build one the same way.
+    pub fn from_data(
         name: &'static str,
         data: &str,
         reuses_parameters: bool,

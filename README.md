@@ -11,10 +11,9 @@ baselines compile for Presto 0.296, Apache Doris 2.1.8 and Apache Druid 26.0:
 aggregates, joins, filters, multi-fact queries, rolling windows, period to
 date, time shifts, approximate distinct counts, declared granularities and
 views; ungrouped rows on Presto and Doris. A `one_to_many` join, from a
-dimension's dataset to a fact, compiles for Presto and Doris and is refused for
-Druid. One hundred and one shared cases, a property-insurance scenario among
-them, are executed on Presto and Doris, and ninety-two on Druid, for every
-relevant pull request. A gRPC service exposes
+dimension's dataset to a fact, compiles for the three engines. One hundred
+shared cases, a property-insurance scenario among them, are executed on Presto
+and Doris, and ninety-six on Druid, for every relevant pull request. A gRPC service exposes
 Compile, ValidateModel and GetMeta
 ([crates/pp-cube-service](crates/pp-cube-service/README.md)), reads model
 versions from shared storage and runs as replicas. It has not yet been tested
