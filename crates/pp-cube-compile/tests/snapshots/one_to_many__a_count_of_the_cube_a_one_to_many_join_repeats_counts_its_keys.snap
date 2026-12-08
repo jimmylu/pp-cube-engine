@@ -1,0 +1,8 @@
+---
+source: crates/pp-cube-compile/tests/one_to_many.rs
+expression: "compiled(DialectId::Presto,\nr#\"{\"measures\":[\"channels.channel_count\"],\"dimensions\":[\"sales.category_cd\"],\"order\":[[\"sales.category_cd\",\"asc\"]]}\"#)"
+---
+SELECT "sales".category_cd "sales__category_cd", COUNT(DISTINCT "channels".channel_cd) "channels__channel_count"  
+FROM  dw.dim_channel  AS "channels"
+LEFT JOIN  dw.sales_dtl  AS "sales" ON "channels".channel_cd = "sales".channel_cd GROUP BY 1 ORDER BY  1  ASC
+-- parameters: []

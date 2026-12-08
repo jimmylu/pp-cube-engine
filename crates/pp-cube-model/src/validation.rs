@@ -204,7 +204,7 @@ fn shape(v: &Value, at: &str, kind: &str, out: &mut Vec<ValidationIssue>) {
                 }),
                 "relationship" => val
                     .as_str()
-                    .is_some_and(|s| ["many_to_one", "one_to_one"].contains(&s)),
+                    .is_some_and(|s| ["many_to_one", "one_to_one", "one_to_many"].contains(&s)),
                 _ => val.as_str().is_some(),
             };
             if !valid {

@@ -95,6 +95,75 @@ fn filter_members<'q>(filters: &'q [Filter], members: &mut Vec<&'q str>) {
     }
 }
 
+/// Whether each cube of a tree of joins has its rows repeated: `edges` are the
+/// tree's joins, each from the cube that declares it to the cube it leads to,
+/// with the relationship declared.
+///
+/// A join repeats the rows of the cube on its `one` side. A `many_to_one` join
+/// repeats the cube it leads to, and with it every cube joined beyond that one.
+/// A `one_to_many` join repeats the cube it starts from, and with it every cube
+/// joined before that one and every cube of another branch of the tree, whose
+/// rows are joined to the repeated ones. The answer therefore follows the tree
+/// both ways, which is what the pinned planner computes for itself where it
+/// builds a tree of its own; the planner trusts this answer instead.
+fn repeated(root: usize, edges: &[(usize, usize, Relationship)]) -> HashMap<usize, bool> {
+    let mut repeated = HashMap::from([(root, false)]);
+    // Edges can be ordered by what their conditions read, so settle by passes.
+    for _ in 0..=edges.len() {
+        for (from, to, relationship) in edges {
+            if let Some(above) = repeated.get(from).copied() {
+                let many = *relationship == Relationship::ManyToOne;
+                repeated.insert(*to, above || many);
+            }
+        }
+    }
+    // The other way: everything outside the cube a one_to_many join leads to
+    // is repeated by it.
+    for (_, to, relationship) in edges {
+        if *relationship != Relationship::OneToMany {
+            continue;
+        }
+        let beyond = below(*to, edges);
+        for cube in repeated.keys().copied().collect::<Vec<_>>() {
+            if !beyond.contains(&cube) {
+                repeated.insert(cube, true);
+            }
+        }
+    }
+    repeated
+}
+
+/// The cubes of a tree of joins from `cube` down: `cube` and every cube joined
+/// beyond it.
+fn below(cube: usize, edges: &[(usize, usize, Relationship)]) -> Vec<usize> {
+    let mut found = vec![cube];
+    let mut at = 0;
+    while at < found.len() {
+        let cube = found[at];
+        at += 1;
+        found.extend(
+            edges
+                .iter()
+                .filter(|edge| edge.0 == cube)
+                .map(|edge| edge.1),
+        );
+    }
+    found
+}
+
+/// The relationship of a join of the tree that repeats the rows of `cube`, the
+/// first in the order the joins are written, or `None` when none does.
+fn repeating(cube: usize, edges: &[(usize, usize, Relationship)]) -> Option<Relationship> {
+    edges
+        .iter()
+        .find(|(_, to, relationship)| match relationship {
+            Relationship::ManyToOne => below(*to, edges).contains(&cube),
+            Relationship::OneToMany => !below(*to, edges).contains(&cube),
+            Relationship::OneToOne => false,
+        })
+        .map(|(_, _, relationship)| *relationship)
+}
+
 impl Joins {
     /// The join graph of `model` for compiling `query`. Fails for a join to
     /// a cube the model does not declare, and for a query whose cubes the
@@ -784,6 +853,261 @@ impl JoinItem for Item {
     fn as_any(self: Rc<Self>) -> Rc<dyn Any> {
         self
     }
+}
+
+#[cfg(test)]
+fn dialect(id: pp_cube_dialect::DialectId) -> &'static Dialect {
+    pp_cube_dialect::dialect(id).expect("the dialect loads")
+}
+
+#[cfg(test)]
+fn presto() -> &'static Dialect {
+    dialect(pp_cube_dialect::DialectId::Presto)
+}
+
+/// The pinned planner's own answer for one cube of a tree, as
+/// `planner/join_multiplication.rs` writes it at the pin: walk the tree in
+/// either direction and stop at an edge that joins more than one row per row
+/// of the cube it stands at.
+#[cfg(test)]
+fn planner_multiplied(cube: usize, edges: &[(usize, usize, Relationship)]) -> bool {
+    fn multiplies(cube: usize, edge: &(usize, usize, Relationship)) -> bool {
+        (edge.0 == cube && edge.2 == Relationship::OneToMany)
+            || (edge.1 == cube && edge.2 == Relationship::ManyToOne)
+    }
+    fn walk(
+        current: usize,
+        edges: &[(usize, usize, Relationship)],
+        visited: &mut Vec<usize>,
+    ) -> bool {
+        if visited.contains(&current) {
+            return false;
+        }
+        visited.push(current);
+        let next = |edge: &(usize, usize, Relationship)| {
+            if edge.0 == current {
+                edge.1
+            } else {
+                edge.0
+            }
+        };
+        let adjacent: Vec<_> = edges
+            .iter()
+            .filter(|edge| edge.0 == current || edge.1 == current)
+            .collect();
+        if adjacent
+            .iter()
+            .any(|edge| multiplies(current, edge) && !visited.contains(&next(edge)))
+        {
+            return true;
+        }
+        adjacent.iter().any(|edge| walk(next(edge), edges, visited))
+    }
+    walk(cube, edges, &mut Vec::new())
+}
+
+/// Every tree of `cubes` cubes rooted at the first: each cube after the first
+/// names a parent, and following parents from any cube reaches the root.
+#[cfg(test)]
+fn trees(cubes: usize) -> Vec<Vec<(usize, usize)>> {
+    let mut all = vec![Vec::new()];
+    for cube in 1..cubes {
+        let mut next = Vec::new();
+        for tree in &all {
+            for parent in 0..cubes {
+                let mut tree = tree.clone();
+                tree.push((parent, cube));
+                next.push(tree);
+            }
+        }
+        all = next;
+    }
+    all.retain(|tree| {
+        (1..cubes).all(|cube| {
+            let mut at = cube;
+            let mut steps = 0;
+            while at != 0 && steps < cubes {
+                at = tree
+                    .iter()
+                    .find(|(_, to)| *to == at)
+                    .map_or(0, |(from, _)| *from);
+                steps += 1;
+            }
+            at == 0
+        })
+    });
+    all
+}
+
+// scenario: B2-JOIN-001
+#[test]
+fn repeated_cubes_are_answered_both_ways_as_the_planner_answers_for_itself() {
+    // The planner trusts this answer, so a wrong one counts rows twice without
+    // a sign. Every tree of five cubes with every relationship on every join,
+    // in the order the joins are written and in the reverse order, must give
+    // what the planner's own walk gives.
+    let relationships = [
+        Relationship::ManyToOne,
+        Relationship::OneToOne,
+        Relationship::OneToMany,
+    ];
+    let mut checked = 0;
+    for tree in trees(5) {
+        for assignment in 0..relationships.len().pow(tree.len() as u32) {
+            let mut rest = assignment;
+            let edges: Vec<(usize, usize, Relationship)> = tree
+                .iter()
+                .map(|(from, to)| {
+                    let relationship = relationships[rest % relationships.len()];
+                    rest /= relationships.len();
+                    (*from, *to, relationship)
+                })
+                .collect();
+            for edges in [edges.clone(), edges.into_iter().rev().collect::<Vec<_>>()] {
+                let answer = repeated(0, &edges);
+                for cube in 0..5 {
+                    assert_eq!(
+                        answer.get(&cube).copied().unwrap_or(false),
+                        planner_multiplied(cube, &edges),
+                        "cube {cube} of {edges:?}"
+                    );
+                    checked += 1;
+                }
+            }
+        }
+    }
+    // 125 trees of five cubes, 81 ways to give their four joins a
+    // relationship, two orders of the joins and five cubes to ask about.
+    assert_eq!(checked, 2 * 5 * 125 * 81);
+
+    // And what the two ways mean, cube by cube.
+    let one = |from: usize, to: usize, relationship| (from, to, relationship);
+    // A one_to_many join repeats the cube it starts from, and not the cube it
+    // leads to.
+    let edges = [one(0, 1, Relationship::OneToMany)];
+    assert_eq!(repeated(0, &edges), HashMap::from([(0, true), (1, false)]));
+    // A many_to_one join repeats the cube it leads to, and not the cube it
+    // starts from.
+    let edges = [one(0, 1, Relationship::ManyToOne)];
+    assert_eq!(repeated(0, &edges), HashMap::from([(0, false), (1, true)]));
+    // The cubes joined before a one_to_many join are repeated with it, and
+    // the cubes joined beyond it are not.
+    let edges = [
+        one(0, 1, Relationship::OneToOne),
+        one(1, 2, Relationship::OneToMany),
+        one(2, 3, Relationship::ManyToOne),
+    ];
+    assert_eq!(
+        repeated(0, &edges),
+        HashMap::from([(0, true), (1, true), (2, false), (3, true)])
+    );
+    // A cube of another branch is joined to the repeated rows, so it repeats too.
+    let edges = [
+        one(0, 1, Relationship::OneToMany),
+        one(0, 2, Relationship::OneToOne),
+    ];
+    assert_eq!(
+        repeated(0, &edges),
+        HashMap::from([(0, true), (1, false), (2, true)])
+    );
+}
+
+#[cfg(test)]
+const ONE_TO_MANY_MODEL: &str = r#"
+cubes:
+  - name: sales
+    sql_table: dw.sales_dtl
+    data_source: warehouse
+    dimensions:
+      - { name: sale_id, sql: "{CUBE}.sale_id", type: number, primary_key: true }
+      - { name: channel_cd, sql: "{CUBE}.channel_cd", type: string }
+      - { name: sold_at, sql: "{CUBE}.sold_at", type: time }
+    measures:
+      - { name: amount, type: sum, sql: "{CUBE}.amount" }
+  - name: channels
+    sql_table: dw.dim_channel
+    data_source: warehouse
+    joins:
+      - { name: sales, relationship: one_to_many, sql: "{CUBE}.channel_cd = {sales.channel_cd}" }
+    dimensions:
+      - { name: channel_cd, sql: "{CUBE}.channel_cd", type: string, primary_key: true }
+    measures:
+      - { name: budget, type: sum, sql: "{CUBE}.budget" }
+      - { name: budget_3d, type: sum, sql: "{CUBE}.budget", rolling_window: { trailing: 3 day } }
+      - { name: budget_prior, type: number, sql: "{budget}", multi_stage: true, time_shift: [{ interval: 1 day, type: prior }] }
+"#;
+
+// scenario: B2-JOIN-002
+#[test]
+fn a_window_or_a_shift_over_repeated_rows_is_refused_by_name() {
+    let model = Arc::new(pp_cube_model::load_yaml(ONE_TO_MANY_MODEL).unwrap());
+    let channels = JoinHintItem::Single("channels".to_owned());
+    let sales = JoinHintItem::Single("sales".to_owned());
+    let build = |query: Query| {
+        let joins = Joins::new(model.clone(), &query, presto()).unwrap();
+        let built = joins.try_build(&[channels.clone(), sales.clone()]);
+        assert!(built.is_err());
+        joins.finish(Ok(()), &query, "planning")
+    };
+    for measure in ["channels.budget_3d", "channels.budget_prior"] {
+        let query = Query {
+            measures: vec![measure.into()],
+            dimensions: vec!["sales.channel_cd".into()],
+            time_dimensions: vec![pp_cube_model::TimeDimension {
+                dimension: "sales.sold_at".into(),
+                granularity: Some(pp_cube_model::Granularity::Day),
+                date_range: None,
+                compare_date_range: None,
+            }],
+            ..Query::default()
+        };
+        let error = build(query).unwrap_err();
+        assert!(
+            matches!(&error, PlanError::Unsupported(message) if message.contains(measure) && message.contains("repeated rows")),
+            "{error:?}"
+        );
+    }
+    // A measure that neither rolls nor shifts is answered.
+    let query = Query {
+        measures: vec!["channels.budget".into()],
+        dimensions: vec!["sales.channel_cd".into()],
+        ..Query::default()
+    };
+    let joins = Joins::new(model.clone(), &query, presto()).unwrap();
+    assert!(joins.try_build(&[channels, sales]).is_ok());
+}
+
+// scenario: B2-JOIN-003
+#[test]
+fn a_dialect_that_does_not_admit_one_to_many_refuses_it_by_name() {
+    let model = Arc::new(pp_cube_model::load_yaml(ONE_TO_MANY_MODEL).unwrap());
+    let query = Query {
+        measures: vec!["channels.budget".into()],
+        dimensions: vec!["sales.channel_cd".into()],
+        ..Query::default()
+    };
+    let hints = [
+        JoinHintItem::Single("channels".to_owned()),
+        JoinHintItem::Single("sales".to_owned()),
+    ];
+    let joins = Joins::new(model, &query, dialect(pp_cube_dialect::DialectId::Druid)).unwrap();
+    assert!(joins.try_build(&hints).is_err());
+    let error = joins.finish(Ok(()), &query, "planning").unwrap_err();
+    assert!(
+        matches!(&error, PlanError::Unsupported(message) if message.contains("one_to_many") && message.contains("druid")),
+        "{error:?}"
+    );
+    // A query that does not need the join is not refused for it.
+    let query = Query {
+        measures: vec!["sales.amount".into()],
+        ..Query::default()
+    };
+    let model = Arc::new(pp_cube_model::load_yaml(ONE_TO_MANY_MODEL).unwrap());
+    let joins = Joins::new(model, &query, dialect(pp_cube_dialect::DialectId::Druid)).unwrap();
+    assert!(joins
+        .try_build(&[JoinHintItem::Single("sales".to_owned())])
+        .is_ok());
+    assert!(joins.finish(Ok(()), &query, "planning").is_ok());
 }
 
 // scenario: B0-RESULT-002
