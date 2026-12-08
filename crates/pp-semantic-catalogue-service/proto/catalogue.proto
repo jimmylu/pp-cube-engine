@@ -1,0 +1,232 @@
+syntax = "proto3";
+package ppcube.catalogue.v1;
+
+// Where generated Java lands; no effect on the wire or on other languages.
+option java_package = "dev.ppcube.catalogue.v1";
+option java_multiple_files = true;
+option java_outer_classname = "CatalogueProto";
+
+// The assets of a release, read-only. Every call names a release of a
+// business line, or a business line alone, and reads what that release
+// recorded. Nothing here writes, releases, approves or reaches an engine.
+service CatalogueService {
+  // The versions of a business line, with the digest of each model, the
+  // number of assets of each kind and how the data checks ended.
+  rpc ListReleases(ListReleasesRequest) returns (ListReleasesResponse);
+  // Every asset of a release, or of one kind.
+  rpc ListObjects(ListObjectsRequest) returns (ListObjectsResponse);
+  // One asset: its file as released, what the catalogue derives for it and
+  // the entries of the release's check report about it.
+  rpc GetObject(GetObjectRequest) returns (GetObjectResponse);
+  // The model a release generated and its binding file: all of them as a
+  // list, or one by name with its text.
+  rpc GetGeneratedModel(GetGeneratedModelRequest) returns (GetGeneratedModelResponse);
+  // What refers to what in the release's semantic model; for a named asset,
+  // its place in that graph.
+  rpc GetLineage(GetLineageRequest) returns (GetLineageResponse);
+}
+
+// One release of a business line. The caller names both; nothing here says
+// which version is in effect.
+message Release {
+  string business_line = 1;          // one to three levels, such as property/claims
+  string version = 2;
+}
+
+// The kinds of asset, in the order of the chain: what refers to what.
+enum AssetKind {
+  ASSET_KIND_UNSPECIFIED = 0;
+  ASSET_KIND_DIMENSION = 1;
+  ASSET_KIND_DATASET = 2;
+  ASSET_KIND_ANALYSIS_VIEW = 3;
+  ASSET_KIND_BUSINESS_METRIC = 4;
+  ASSET_KIND_TECHNICAL_METRIC = 5;
+  ASSET_KIND_BASELINE = 6;
+}
+
+// Why there is no object or file. The code is from a closed set a program
+// can act on.
+message Refusal {
+  RefusalCode code = 1;
+  string message = 2;
+  optional string at = 3;            // the place in the request, such as id
+}
+enum RefusalCode {
+  REFUSAL_CODE_UNSPECIFIED = 0;
+  REFUSAL_CODE_UNKNOWN_OBJECT = 1;
+  REFUSAL_CODE_UNKNOWN_FILE = 2;
+}
+
+// Which step failed. The message names the step and never carries a path,
+// a definition or what a storage wrote.
+message Failure {
+  FailureKind kind = 1;
+  string message = 2;
+}
+enum FailureKind {
+  FAILURE_KIND_UNSPECIFIED = 0;
+  FAILURE_KIND_RELEASE = 1;          // the release is not there, not complete, or not what its record names
+}
+
+message ListReleasesRequest { string business_line = 1; }
+message ListReleasesResponse {
+  oneof result {
+    Releases releases = 1;           // ordered by version
+    Failure failure = 2;
+  }
+}
+message Releases { repeated ReleaseRecord releases = 1; }
+message ReleaseRecord {
+  string version = 1;
+  string model_digest = 2;
+  repeated KindCount assets = 3;     // every kind, in the order of the chain
+  optional Checks checks = 4;        // absent where the release kept no report
+}
+message KindCount {
+  AssetKind kind = 1;
+  uint32 count = 2;
+}
+message Checks {
+  uint32 passed = 1;
+  uint32 failed = 2;
+  uint32 not_run = 3;
+  bool required = 4;                 // whether the release was made only with a report in which all passed
+  string period_json = 5;            // the days the report asked about, as {from, to}
+}
+
+message ListObjectsRequest {
+  Release release = 1;
+  optional AssetKind kind = 2;       // absent: every kind
+}
+message ListObjectsResponse {
+  oneof result {
+    Objects objects = 1;
+    Failure failure = 2;
+  }
+}
+message Objects { repeated ObjectSummary objects = 1; }
+message ObjectSummary {
+  AssetKind kind = 1;
+  string id = 2;
+  uint32 version = 3;
+  optional string name = 4;          // where the asset has one
+  optional string owner = 5;
+  Generated generated = 6;
+}
+// What a release generated from an asset.
+message Generated {
+  GeneratedKind kind = 1;
+  optional string name = 2;          // the cube, the Cube view or the measure
+  optional string file = 3;          // the file of the model it is in
+}
+enum GeneratedKind {
+  GENERATED_KIND_NONE = 0;
+  GENERATED_KIND_CUBE = 1;
+  GENERATED_KIND_VIEW = 2;
+  GENERATED_KIND_MEASURE = 3;
+}
+
+message GetObjectRequest {
+  Release release = 1;
+  AssetKind kind = 2;
+  string id = 3;
+}
+message GetObjectResponse {
+  oneof result {
+    Object object = 1;
+    Refusal refusal = 2;             // REFUSAL_CODE_UNKNOWN_OBJECT
+    Failure failure = 3;
+  }
+}
+message Object {
+  ObjectSummary summary = 1;
+  string file = 2;                   // the key of the asset in the release
+  string digest = 3;                 // what the record states for it
+  string definition_text = 4;        // the file as released
+  string definition_json = 5;        // the same document as JSON
+  string facts_json = 6;             // what the catalogue derives for the kind
+  optional string checks_json = 7;   // the report's entries about this object; absent without a report
+}
+
+message GetGeneratedModelRequest {
+  Release release = 1;
+  optional string name = 2;          // a cube or view by its name, or bindings.json
+}
+message GetGeneratedModelResponse {
+  oneof result {
+    GeneratedModel model = 1;
+    Refusal refusal = 2;             // REFUSAL_CODE_UNKNOWN_FILE
+    Failure failure = 3;
+  }
+}
+message GeneratedModel {
+  string model_digest = 1;
+  repeated ModelFile files = 2;      // without a name: every file, without text
+}
+message ModelFile {
+  string path = 1;                   // the key of the file in the repository
+  ModelFileKind kind = 2;
+  string name = 3;
+  optional string text = 4;          // with a name: the one file, with its text
+}
+enum ModelFileKind {
+  MODEL_FILE_KIND_UNSPECIFIED = 0;
+  MODEL_FILE_KIND_CUBE = 1;
+  MODEL_FILE_KIND_VIEW = 2;
+  MODEL_FILE_KIND_BINDINGS = 3;
+}
+
+message GetLineageRequest {
+  Release release = 1;
+  optional AssetKind kind = 2;       // with an id: the object whose place is asked for
+  optional string id = 3;
+}
+message GetLineageResponse {
+  oneof result {
+    Lineage lineage = 1;
+    Refusal refusal = 2;             // REFUSAL_CODE_UNKNOWN_OBJECT
+    Failure failure = 3;
+  }
+}
+message Lineage {
+  repeated Node nodes = 1;           // every asset of the release and every table its datasets read
+  repeated Reference references = 2; // every reference among them
+  optional Focus focus = 3;
+}
+message Node {
+  NodeKind kind = 1;
+  AssetKind asset_kind = 2;          // for an asset; unspecified for a table
+  string id = 3;                     // the asset's id, or the table's name
+  optional string data_source = 4;   // for a table
+}
+enum NodeKind {
+  NODE_KIND_UNSPECIFIED = 0;
+  NODE_KIND_ASSET = 1;
+  NODE_KIND_TABLE = 2;
+}
+message Reference {
+  Node from = 1;
+  Node to = 2;
+  ReferenceKind how = 3;
+}
+enum ReferenceKind {
+  REFERENCE_KIND_UNSPECIFIED = 0;
+  REFERENCE_KIND_READS_TABLE = 1;           // a dataset reads the table
+  REFERENCE_KIND_FIELD_STANDS_FOR = 2;      // a field of a dataset stands for the dimension
+  REFERENCE_KIND_JOIN = 3;                  // a dataset joins the dataset
+  REFERENCE_KIND_VIEW_PATH = 4;              // a view starts at the dataset, or reaches it on a path
+  REFERENCE_KIND_VIEW_FIELD_STANDS_FOR = 5; // a field of a view stands for the dimension in this view
+  REFERENCE_KIND_IMPLEMENTS = 6;            // a technical metric implements the business metric
+  REFERENCE_KIND_DEFINED_ON = 7;            // a technical metric is defined on the view
+  REFERENCE_KIND_INPUT = 8;                 // an input of a technical metric is the technical metric
+  REFERENCE_KIND_RECONCILED_WITH = 9;       // a technical metric is reconciled with the baseline
+  REFERENCE_KIND_VALUES_OF = 10;            // a baseline holds values of the business metric
+  REFERENCE_KIND_SLICED_BY = 11;            // a row of a baseline is sliced by the dimension
+  REFERENCE_KIND_PARENT = 12;               // a dimension is the parent of the dimension
+}
+message Focus {
+  repeated Reference references = 1;    // what it refers to
+  repeated Reference referenced_by = 2; // what refers to it
+  repeated Node depends_on = 3;         // what it rests on, through any number of steps
+  repeated Node dependents = 4;         // what rests on it, through any number of steps
+}

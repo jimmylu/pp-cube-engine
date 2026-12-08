@@ -128,6 +128,11 @@ impl Catalogue {
         self.baselines.get(id)
     }
 
+    /// Every dimension, by id.
+    pub fn dimensions(&self) -> impl Iterator<Item = &Dimension> {
+        self.dimensions.values()
+    }
+
     /// Every baseline, by id.
     pub fn baselines(&self) -> impl Iterator<Item = &Baseline> {
         self.baselines.values()

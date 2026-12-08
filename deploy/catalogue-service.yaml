@@ -1,0 +1,152 @@
+# The pp-cube-engine catalogue service as three replicas on Kubernetes.
+#
+# It is the same image as the compile service of deploy/kubernetes.yaml,
+# started with a third command. The three are separate deployments with
+# separate secrets: this one is given no account on any engine, and reads
+# the releases only.
+#
+# Yours to supply before `kubectl apply -f deploy/catalogue-service.yaml`:
+#
+#   1. The image. Replace the tag by the digest of the release you verified:
+#        gh attestation verify oci://ghcr.io/jimmylu/pp-cube-engine@sha256:… --repo jimmylu/pp-cube-engine
+#   2. The secret `pp-cube-engine-catalogue`, with the certificate, its key and the token
+#      callers send:
+#        kubectl create secret generic pp-cube-engine-catalogue \
+#          --from-file=tls.crt=server.pem --from-file=tls.key=server.key \
+#          --from-file=read.token
+#   3. The repository. The volume `repository` is a claim on the shared storage
+#      releases are written to, the same storage the compile service reads its
+#      models from; name your own claim.
+#
+# Everything else is described in docs/deployment.md. A test starts the service
+# with exactly the arguments below, so an option the service does not have
+# cannot be written here unnoticed.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pp-cube-engine-catalogue
+  labels:
+    app.kubernetes.io/name: pp-cube-engine-catalogue
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pp-cube-engine-catalogue
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # One replica at a time: two keep serving while one is replaced.
+      maxUnavailable: 1
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pp-cube-engine-catalogue
+    spec:
+      # Longer than --drain-seconds, so a replica finishes its requests.
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: pp-cube-engine-catalogue
+      containers:
+        - name: service
+          image: ghcr.io/jimmylu/pp-cube-engine:0.2.0
+          # The image starts the compile service unless told otherwise.
+          command: ["/usr/local/bin/ppcube-catalogue-service"]
+          args:
+            - "--listen"
+            - "0.0.0.0:50071"
+            - "--metrics-listen"
+            - "0.0.0.0:9102"
+            - "--tls-cert"
+            - "/etc/pp-cube-engine/tls.crt"
+            - "--tls-key"
+            - "/etc/pp-cube-engine/tls.key"
+            - "--token-file"
+            - "/etc/pp-cube-engine/read.token"
+            - "--repository"
+            - "/var/lib/pp-cube-engine/repository"
+            - "--max-releases"
+            - "64"
+            - "--drain-seconds"
+            - "30"
+          ports:
+            - name: grpc
+              containerPort: 50071
+            - name: metrics
+              containerPort: 9102
+          # The metrics endpoint answers once the service is bound. The gRPC
+          # port is encrypted, which a Kubernetes gRPC probe cannot speak.
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 20
+            failureThreshold: 3
+          # Starting values, not measured ones. A call reads files and answers
+          # from memory; a release is opened once. Set them from your own load.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: secrets
+              mountPath: /etc/pp-cube-engine
+              readOnly: true
+            - name: repository
+              mountPath: /var/lib/pp-cube-engine/repository
+              readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: pp-cube-engine-catalogue
+        - name: repository
+          persistentVolumeClaim:
+            claimName: pp-cube-engine-models
+            readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pp-cube-engine-catalogue
+  labels:
+    app.kubernetes.io/name: pp-cube-engine-catalogue
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pp-cube-engine-catalogue
+  ports:
+    - name: grpc
+      port: 50071
+      targetPort: grpc
+---
+# A node drain or an upgrade of the cluster takes one replica at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pp-cube-engine-catalogue
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pp-cube-engine-catalogue
