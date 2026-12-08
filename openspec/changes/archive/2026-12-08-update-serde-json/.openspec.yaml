@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-08
+# Two locked versions move within what the manifests already allow. No
+# behaviour of the project changes, so there is no requirement to state.
+skip_specs: true
