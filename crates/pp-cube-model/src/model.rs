@@ -335,12 +335,14 @@ pub struct Join {
     pub sql: String,
 }
 
-/// The baseline allows only these two relationships.
+/// The relationships the kernel admits. `one_to_many` is admitted on Presto and
+/// Doris; a dialect may refuse it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Relationship {
     ManyToOne,
     OneToOne,
+    OneToMany,
 }
 
 /// A predefined filter condition, referenced by name in a query.

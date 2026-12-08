@@ -21,10 +21,11 @@ use cubesqlplanner::cube_bridge::join_graph::JoinGraph;
 use cubesqlplanner::cube_bridge::join_hints::JoinHintItem;
 use cubesqlplanner::cube_bridge::join_item::{JoinItem, JoinItemStatic};
 use cubesqlplanner::cube_bridge::join_item_definition::JoinItemDefinition;
+use pp_cube_dialect::Dialect;
 use pp_cube_model::{Cube, Filter, MeasureType, Model, Query, Relationship, Target};
 
 use crate::schema::JoinDef;
-use crate::PlanError;
+use crate::{windows, PlanError};
 
 /// A join of the model: the cube that declares it and its place among that
 /// cube's joins.
@@ -52,6 +53,11 @@ pub(crate) struct Joins {
     model: Arc<Model>,
     /// The joins each cube declares, by the cube's position in the model.
     edges: Vec<Vec<Edge>>,
+    /// The measures `query` reads that roll over a window or shift in time,
+    /// each with the position of its cube and its full name.
+    windowed: Vec<(usize, String)>,
+    /// The dialect the statement is written for; it may refuse a relationship.
+    dialect: &'static Dialect,
     // Upstream bridge traits can return only CubeError. Keep the first fatal
     // local validation error typed until finish(), without parsing upstream text.
     // This cell belongs to one synchronous plan() call, never a shared model.
@@ -95,7 +101,11 @@ impl Joins {
     /// baseline does not join; see `check`.
     ///
     /// Call it after the members `query` names are known to be in the model.
-    pub(crate) fn new(model: Arc<Model>, query: &Query) -> Result<Self, PlanError> {
+    pub(crate) fn new(
+        model: Arc<Model>,
+        query: &Query,
+        dialect: &'static Dialect,
+    ) -> Result<Self, PlanError> {
         let position = |name: &str| model.cubes.iter().position(|cube| cube.name == name);
         let edges = model
             .cubes
@@ -117,9 +127,18 @@ impl Joins {
             })
             .collect::<Result<_, CubeError>>()
             .map_err(PlanError::local)?;
+        let windowed = windows::windowed_names(&model, query)
+            .into_iter()
+            .filter_map(|name| {
+                let (cube, _) = name.split_once('.')?;
+                Some((position(cube)?, name))
+            })
+            .collect();
         let joins = Self {
             model,
             edges,
+            windowed,
+            dialect,
             local_failure: RefCell::new(None),
         };
         joins.check(query)?;
@@ -322,10 +341,18 @@ impl Joins {
                     found.name == *measure && found.measure_type == MeasureType::Count
                 });
                 if counts && multiplied.get(owner).copied().unwrap_or(false) {
+                    // The join that repeats the rows, named as the model writes it.
+                    let relationship = repeating(*owner, &self.declared(tree))
+                        .map(|relationship| match relationship {
+                            Relationship::ManyToOne => "many_to_one",
+                            Relationship::OneToOne => "one_to_one",
+                            Relationship::OneToMany => "one_to_many",
+                        })
+                        .unwrap_or("many_to_one");
                     return Err(PlanError::Unsupported(format!(
                         "The filter on `{member}` compares the count `{}.{measure}`, and this \
-                         query reaches `{}` through a many_to_one join; a filter on a count over \
-                         repeated rows is not supported",
+                         query reaches `{}` through a {relationship} join; a filter on a count \
+                         over repeated rows is not supported",
                         definition.name, definition.name
                     )));
                 }
@@ -377,20 +404,18 @@ impl Joins {
             .collect())
     }
 
-    /// Whether each cube of `tree` has its rows repeated: a `many_to_one` join
-    /// multiplies the cube it leads to, and so every cube joined beyond that one.
+    /// The joins of `tree`, each from the cube that declares it to the cube it
+    /// leads to, with the relationship declared.
+    fn declared(&self, tree: &Tree) -> Vec<(usize, usize, Relationship)> {
+        tree.edges
+            .iter()
+            .map(|edge| (edge.from, edge.to, self.relationship(*edge)))
+            .collect()
+    }
+
+    /// Whether each cube of `tree` has its rows repeated.
     fn multiplied(&self, tree: &Tree) -> HashMap<usize, bool> {
-        let mut multiplied = HashMap::from([(tree.root, false)]);
-        // Edges can be ordered by what their conditions read, so settle by passes.
-        for _ in 0..=tree.edges.len() {
-            for edge in &tree.edges {
-                if let Some(from) = multiplied.get(&edge.from).copied() {
-                    let many = self.relationship(*edge) == Relationship::ManyToOne;
-                    multiplied.insert(edge.to, from || many);
-                }
-            }
-        }
-        multiplied
+        repeated(tree.root, &self.declared(tree))
     }
 
     /// A shortest chain of joins from `from` to `to` that does not use the
@@ -626,6 +651,54 @@ impl Joins {
         result
     }
 
+    /// Records a typed refusal as the failure of the compilation and hands the
+    /// planner an error to stop with; `finish` returns the recorded one, even
+    /// if the planner wraps or swallows what it is given.
+    fn refuse(&self, error: PlanError) -> CubeError {
+        let mut failure = self.local_failure.borrow_mut();
+        if failure.is_none() {
+            *failure = Some(error);
+        }
+        CubeError::user("the kernel refuses this join tree".to_owned())
+    }
+
+    /// Fails, by name, for what the joins of `tree` repeat and the kernel
+    /// cannot answer over repeated rows.
+    fn refuse_repeated(
+        &self,
+        tree: &Tree,
+        multiplied: &HashMap<usize, bool>,
+    ) -> Result<(), CubeError> {
+        if self.dialect.refuses("one-to-many") {
+            let many = tree
+                .edges
+                .iter()
+                .find(|edge| self.relationship(**edge) == Relationship::OneToMany);
+            if let Some(edge) = many {
+                return Err(self.refuse(PlanError::Unsupported(format!(
+                    "Cube `{}` joins `{}` one_to_many, which {} does not support",
+                    self.cube(edge.from).name,
+                    self.cube(edge.to).name,
+                    self.dialect.name()
+                ))));
+            }
+        }
+        // The planner aggregates a measure over repeated rows through a subquery
+        // of distinct keys; a window of time or a shift in time is not read
+        // that way, and the planner would write it over the repeated rows.
+        for (cube, member) in &self.windowed {
+            if multiplied.get(cube).copied().unwrap_or(false) {
+                return Err(self.refuse(PlanError::Unsupported(format!(
+                    "Measure `{member}` rolls over a window of time or shifts in time, and this \
+                     query repeats the rows of `{}` through a join; a window or a shift over \
+                     repeated rows is not supported",
+                    self.cube(*cube).name
+                ))));
+            }
+        }
+        Ok(())
+    }
+
     fn build_checked(&self, cubes: &[usize]) -> Result<Option<Rc<dyn JoinDefinition>>, CubeError> {
         let Some(tree) = self.tree(cubes)? else {
             return Ok(None);
@@ -633,6 +706,7 @@ impl Joins {
         // These are the cubes the planner joins, whatever made it join them. It
         // aggregates a measure over repeated rows through a subquery of distinct keys.
         let multiplied = self.multiplied(&tree);
+        self.refuse_repeated(&tree, &multiplied)?;
         let mut items: Vec<Rc<dyn JoinItem>> = Vec::with_capacity(tree.edges.len());
         for edge in &tree.edges {
             let (from, to) = (&self.cube(edge.from).name, &self.cube(edge.to).name);
@@ -727,7 +801,7 @@ fn local_failure_survives_upstream_wrapping_and_success() {
     };
     // Use a real bridge rejection: `refunds` reaches `regions` directly and
     // through `stores`.
-    let joins = Joins::new(model, &query).unwrap();
+    let joins = Joins::new(model, &query, presto()).unwrap();
     let refunds = joins.position("refunds").unwrap();
     let regions = joins.position("regions").unwrap();
     for upstream_success in [false, true] {
@@ -759,7 +833,7 @@ fn a_lookup_without_a_path_is_an_answer_and_only_a_refusal_is_kept() {
         measures: vec!["sales.amount".into()],
         ..Query::default()
     };
-    let joins = Joins::new(model, &query).unwrap();
+    let joins = Joins::new(model, &query, presto()).unwrap();
     let cube = |name: &str| JoinHintItem::Single(name.to_owned());
     // `regions` and `receipts` are both reached from `sales`, and neither reaches the other.
     assert!(matches!(

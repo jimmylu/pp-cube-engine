@@ -14,9 +14,12 @@ const NO_RECEIPTS: &str = "DROP TABLE IF EXISTS memory.dw.receipt";
 const NO_PROMOS: &str = "DROP TABLE IF EXISTS memory.dw.promo";
 const NO_REFUNDS: &str = "DROP TABLE IF EXISTS memory.dw.refund_dtl";
 const NO_VISITS: &str = "DROP TABLE IF EXISTS memory.dw.visit";
+const NO_SALE_CHANNELS: &str = "DROP TABLE IF EXISTS memory.dw.dim_sale_channel";
 const REFUNDS: &str =
     "CREATE TABLE memory.dw.refund_dtl (refund_id INTEGER, store_cd VARCHAR, amount DOUBLE)";
 const VISITS: &str = "CREATE TABLE memory.dw.visit (visit_id INTEGER, store_cd VARCHAR)";
+const SALE_CHANNELS: &str =
+    "CREATE TABLE memory.dw.dim_sale_channel (channel_cd VARCHAR, channel_name VARCHAR, budget DOUBLE)";
 const RECEIPTS: &str = "CREATE TABLE memory.dw.receipt (receipt_no VARCHAR, tax DOUBLE)";
 const PROMOS: &str =
     "CREATE TABLE memory.dw.promo (promo_cd VARCHAR, region_cd VARCHAR, promo_name VARCHAR)";
@@ -36,6 +39,7 @@ const TOKYO_OCTOBER: &[&str] = &[
     NO_PROMOS,
     NO_REFUNDS,
     NO_VISITS,
+    NO_SALE_CHANNELS,
     SALES,
     STORES,
     REGIONS,
@@ -43,6 +47,7 @@ const TOKYO_OCTOBER: &[&str] = &[
     PROMOS,
     REFUNDS,
     VISITS,
+    SALE_CHANNELS,
     "INSERT INTO memory.dw.sales_dtl (sale_id, sold_at, amount) VALUES \
      (1,TIMESTAMP '2026-09-30 14:59:59.999',10),(2,TIMESTAMP '2026-09-30 15:00:00.000',20),\
      (3,TIMESTAMP '2026-10-31 14:59:59.999',7),(4,TIMESTAMP '2026-10-31 15:00:00.000',100)",
@@ -57,6 +62,7 @@ const NEW_YORK_DST: &[&str] = &[
     NO_PROMOS,
     NO_REFUNDS,
     NO_VISITS,
+    NO_SALE_CHANNELS,
     SALES,
     STORES,
     REGIONS,
@@ -64,6 +70,7 @@ const NEW_YORK_DST: &[&str] = &[
     PROMOS,
     REFUNDS,
     VISITS,
+    SALE_CHANNELS,
     "INSERT INTO memory.dw.sales_dtl (sale_id, sold_at, amount) VALUES \
      (1,TIMESTAMP '2026-11-01 04:00:00',3),(2,TIMESTAMP '2026-11-01 05:30:00',5),\
      (3,TIMESTAMP '2026-11-01 06:30:00',7),(4,TIMESTAMP '2026-11-02 05:00:00',100)",
@@ -78,6 +85,7 @@ const RETAIL: &[&str] = &[
     NO_PROMOS,
     NO_REFUNDS,
     NO_VISITS,
+    NO_SALE_CHANNELS,
     SALES,
     STORES,
     REGIONS,
@@ -85,6 +93,7 @@ const RETAIL: &[&str] = &[
     PROMOS,
     REFUNDS,
     VISITS,
+    SALE_CHANNELS,
     "INSERT INTO memory.dw.sales_dtl VALUES \
      (1,'C1','TOY','north','s1',1,1,100,10,TIMESTAMP '2026-10-01 00:00:00','R1','P1'),\
      (2,'C1','TOY','north','s1',1,2,100,20,TIMESTAMP '2026-10-02 00:00:00','R2','P1'),\
@@ -100,6 +109,8 @@ const RETAIL: &[&str] = &[
      ('P2','r2','autumn-south')",
     "INSERT INTO memory.dw.refund_dtl VALUES (1,'s1',4),(2,'s1',6),(3,'s2',5),(4,'s4',8)",
     "INSERT INTO memory.dw.visit VALUES (1,'s1'),(2,'s3'),(3,'s4'),(4,'s4')",
+    "INSERT INTO memory.dw.dim_sale_channel VALUES ('C1','web',100),('C2','store',200),\
+     ('C3','partner',300),('C4','other',400)",
 ];
 
 /// Nine policy terms of four products, three of them renewals, with their
@@ -146,7 +157,11 @@ pub fn fixture(fixture: Fixture) -> &'static [&'static str] {
 
 // scenario: B0-PRESTO-003
 // scenario: B0-PRESTO-002
+// scenario: B2-PRESTO-001
 // Executed on a real engine by the Presto execution tier, not by T0.
-pub fn scenario(_group: Group) -> &'static str {
-    "B0-PRESTO-003"
+pub fn scenario(group: Group) -> &'static str {
+    match group {
+        Group::OneToMany => "B2-PRESTO-001",
+        _ => "B0-PRESTO-003",
+    }
 }

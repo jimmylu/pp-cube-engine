@@ -179,7 +179,7 @@ fn unsupported_features_accumulate_alongside_sql_faults() {
         ),
         (
             "relationship",
-            serde_json::json!("one_to_many"),
+            serde_json::json!("many_to_many"),
             "/cubes/0/joins/0/relationship",
             "type",
         ),

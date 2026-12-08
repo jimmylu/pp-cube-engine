@@ -36,7 +36,7 @@ impl DialectId {
 }
 
 /// The query features a dialect may declare its engine cannot answer.
-pub const FEATURES: [&str; 7] = [
+pub const FEATURES: [&str; 8] = [
     // More than one SELECT: measures of several cubes, sums over repeated rows.
     "multi-stage",
     "ungrouped",
@@ -44,8 +44,11 @@ pub const FEATURES: [&str; 7] = [
     "time-shift",
     "approximate-distinct",
     "declared-granularity",
+    // A join from a dimension's dataset to a fact, which repeats the rows of
+    // the cube the join starts from.
+    "one-to-many",
     // Another value where a sum of the rows a condition admits has none:
-    // `COALESCE(sum(CASE WHEN … END), 0)`.
+    // `COALESCE(sum(CASE WHEN …), 0)`.
     "zero-for-filtered-sum",
 ];
 

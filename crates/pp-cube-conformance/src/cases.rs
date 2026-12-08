@@ -35,6 +35,8 @@ pub enum Group {
     EmptyPage,
     /// Business queries of a domain scenario.
     Domain,
+    /// Queries over a join that starts at a dimension's dataset.
+    OneToMany,
 }
 
 /// One case before a dialect gives it a fixture and a scenario.
@@ -715,5 +717,6 @@ pub fn declared() -> Vec<Declared> {
     cases.extend(views());
     cases.extend(crate::insurance::cases());
     cases.extend(crate::semantic::cases());
+    cases.extend(one_to_many());
     cases
 }

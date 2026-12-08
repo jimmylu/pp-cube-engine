@@ -117,6 +117,19 @@ cubes:
       - { name: channel_cd, sql: "{CUBE}.channel_cd", type: string }
     measures:
       - { name: amount, type: sum, sql: "{CUBE}.amount" }
+  # A channel has many sales: the join starts at the dimension's dataset, so
+  # the rows of `sale_channels` repeat. `C4` has no sale at all.
+  - name: sale_channels
+    sql_table: dw.dim_sale_channel
+    data_source: warehouse
+    joins:
+      - { name: sales, relationship: one_to_many, sql: "{CUBE}.channel_cd = {sales.channel_cd}" }
+    dimensions:
+      - { name: channel_cd, sql: "{CUBE}.channel_cd", type: string, primary_key: true }
+      - { name: channel_name, sql: "{CUBE}.channel_name", type: string }
+    measures:
+      - { name: channel_count, type: count }
+      - { name: budget, type: sum, sql: "{CUBE}.budget" }
 views:
   # Sales with their store, its region and their receipt, under one name.
   - name: sales_overview

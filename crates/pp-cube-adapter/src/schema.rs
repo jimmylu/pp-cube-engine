@@ -765,6 +765,7 @@ impl JoinDef {
         let relationship = match join.relationship {
             Relationship::ManyToOne => "many_to_one",
             Relationship::OneToOne => "one_to_one",
+            Relationship::OneToMany => "one_to_many",
         };
         Ok(Self {
             condition: Expression::compile(&join.sql)?,

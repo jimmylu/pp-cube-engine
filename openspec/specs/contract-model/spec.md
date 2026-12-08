@@ -81,3 +81,9 @@ A model MAY be given as a directory of files, one cube per file under `cubes/` a
 #### Scenario: B1-MODEL-004 Directory of files
 - **WHEN** two cube files and a view file are assembled in either order, and directories hold a misplaced file, a file whose name differs from its cube, a file with two cubes, a view under `cubes/`, a syntax fault or no cube
 - **THEN** the first two give the same valid model as the single document, and each of the others fails naming the file, with the position of a syntax fault
+
+### Requirement: Relationships of a join
+A join's `relationship` SHALL be one of `many_to_one`, `one_to_one` and `one_to_many`; any other value SHALL fail to load, from YAML and from JSON alike. A `one_to_many` join SHALL load as declared and survive a round trip, and a dialect that does not admit it refuses the query rather than the model.
+#### Scenario: B2-MODEL-001 A one_to_many join loads
+- **WHEN** a model declares a one_to_many join from a channel dimension to sales, in YAML and as JSON
+- **THEN** both load the same model, the relationship is `one_to_many`, and the model serializes and loads again unchanged

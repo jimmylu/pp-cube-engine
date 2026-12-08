@@ -12,6 +12,7 @@ fn emit(dialect: &str) -> Output {
 }
 
 // scenario: B0-EXEC-001
+// scenario: B2-EXEC-001
 #[test]
 fn doris_manifest_is_stable_and_complete() {
     let first = emit("doris");
@@ -27,9 +28,10 @@ fn doris_manifest_is_stable_and_complete() {
             cases.len(),
             scenario("B0-DORIS-010"),
             scenario("B0-DORIS-002"),
-            scenario("B0-DORIS-011")
+            scenario("B0-DORIS-011"),
+            scenario("B2-DORIS-001")
         ),
-        (96, 14, 81, 1)
+        (101, 14, 81, 1, 5)
     );
     let mut names = std::collections::BTreeSet::new();
     for case in cases {
@@ -93,6 +95,7 @@ fn doris_cases_match_their_goldens() {
 
 // scenario: B0-EXEC-004
 // scenario: B0-PRESTO-017
+// scenario: B2-EXEC-001
 #[test]
 fn presto_shares_the_doris_cases_and_matches_its_goldens() {
     let manifest = |dialect: &str| -> Value {
@@ -103,7 +106,7 @@ fn presto_shares_the_doris_cases_and_matches_its_goldens() {
         doris["cases"].as_array().unwrap(),
         presto["cases"].as_array().unwrap(),
     );
-    assert_eq!(presto_cases.len(), 96);
+    assert_eq!(presto_cases.len(), 101);
     assert_eq!(doris_cases.len(), presto_cases.len());
     // Same questions and the same answers on both engines; only SQL and fixtures differ.
     for (doris, presto) in doris_cases.iter().zip(presto_cases) {
@@ -111,7 +114,12 @@ fn presto_shares_the_doris_cases_and_matches_its_goldens() {
         for field in ["name", "columns", "rows"] {
             assert_eq!(doris[field], presto[field], "{name}: {field}");
         }
-        assert_eq!(presto["scenario"], "B0-PRESTO-003", "{name}");
+        let expected = if name.starts_with("one_to_many") {
+            "B2-PRESTO-001"
+        } else {
+            "B0-PRESTO-003"
+        };
+        assert_eq!(presto["scenario"], expected, "{name}");
         assert_ne!(doris["sql"], presto["sql"], "{name}");
         assert!(presto["sql"].as_str().unwrap().contains('"'), "{name}");
         assert!(
@@ -242,6 +250,7 @@ fn the_sources_manifest_adds_what_cube_core_needs_and_changes_nothing_else() {
 // scenario: B0-EXEC-006
 // scenario: B0-DRUID-001
 // scenario: B0-DRUID-002
+// scenario: B2-DRUID-001
 #[test]
 fn druid_manifest_holds_the_cases_its_dialect_compiles_and_lists_the_rest() {
     let manifest = |dialect: &str| -> Value {
@@ -267,6 +276,19 @@ fn druid_manifest_holds_the_cases_its_dialect_compiles_and_lists_the_rest() {
         .collect();
     assert_eq!(names, compiled);
     assert_eq!(names.len(), 92);
+    // A join from a dimension's dataset to a fact is admitted on Presto and
+    // Doris only; Druid refuses every case that needs one, by name.
+    let refused_join: Vec<_> = support
+        .iter()
+        .filter(|(name, _)| name.starts_with("one_to_many"))
+        .collect();
+    assert_eq!(refused_join.len(), 5);
+    for (name, outcome) in &refused_join {
+        assert!(
+            outcome.contains("one_to_many") && outcome.contains("druid"),
+            "{name}: {outcome}"
+        );
+    }
     assert!(support
         .iter()
         .all(|(_, outcome)| outcome == "compiled" || outcome.starts_with("unsupported: ")));
@@ -393,8 +415,8 @@ fn the_design_states_the_figures_the_manifests_give() {
         let stated = |relation: &str| cases.iter().filter(|c| c["cube_core"] == relation).count();
         (cases.len(), stated("refuses"), stated("differs"))
     };
-    assert_eq!(count("presto"), (96, 0, 0));
-    assert_eq!(count("doris").0, 96);
+    assert_eq!(count("presto"), (101, 0, 0));
+    assert_eq!(count("doris").0, 101);
     let (druid, refuses, differs) = count("druid");
     assert_eq!((druid, refuses, differs), (92, 3, 28));
     assert_eq!(druid - refuses - differs, 61);
@@ -403,10 +425,10 @@ fn the_design_states_the_figures_the_manifests_give() {
         std::fs::read_to_string(path).unwrap()
     };
     let design = read("engine-design.md");
-    assert!(design.contains("Druid 26.0 executes ninety-two and refuses the other four"));
+    assert!(design.contains("Druid 26.0 executes ninety-two and refuses the other nine"));
     assert!(design.contains("On Druid sixty-one are equal; Cube Core refuses three and writes SQL Druid rejects for twenty-eight"));
     let kernel = read("engine-kernel.md");
-    assert!(kernel.contains("Presto 96 of 96, Doris 96 of 96, Druid 92 of 92"));
+    assert!(kernel.contains("Presto 101 of 101, Doris 101 of 101, Druid 92 of 101"));
     assert!(kernel.contains("sixty-one equal, three refused, twenty-eight different"));
     // The semantic layer design keeps its order of work: existing data last.
     let layer = read("semantic-layer.md");

@@ -144,7 +144,7 @@ message DimensionMeta {
 }
 message JoinMeta {
   string cube = 1;
-  string relationship = 2;           // many_to_one | one_to_one
+  string relationship = 2;           // many_to_one | one_to_one | one_to_many
 }
 
 message ListModelsRequest {}
