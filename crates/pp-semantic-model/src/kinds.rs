@@ -128,7 +128,10 @@ fn dataset() -> Shape {
             "joins",
             list(Shape::Object(vec![
                 required("to", name()),
-                required("relationship", Shape::OneOf(&["many_to_one", "one_to_one"])),
+                required(
+                    "relationship",
+                    Shape::OneOf(&["many_to_one", "one_to_one", "one_to_many"]),
+                ),
                 required(
                     "on",
                     list_of_some(Shape::Object(vec![

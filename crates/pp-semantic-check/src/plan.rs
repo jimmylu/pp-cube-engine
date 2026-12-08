@@ -206,12 +206,18 @@ impl Planner<'_> {
                 };
                 let there: Vec<&str> = join.on.iter().map(|key| key.to_field.as_str()).collect();
                 let here: Vec<&str> = join.on.iter().map(|key| key.field.as_str()).collect();
-                // A row of this dataset must meet one row there, whenever
-                // that row was written: the whole of the target is read.
-                let mut sides = vec![(target, there, "")];
-                if join.relationship == Relationship::OneToOne {
-                    sides.push((dataset, here, ":source"));
-                }
+                // The key is asked on the side that has to be unique: a row
+                // there meets one row here for a many-to-one join, both for a
+                // one-to-one join, and a row here meets many rows there for a
+                // one-to-many join, which asks this dataset alone. The whole
+                // of the side is read, whenever its rows were written.
+                let sides = match join.relationship {
+                    Relationship::ManyToOne => vec![(target, there, "")],
+                    Relationship::OneToOne => {
+                        vec![(target, there, ""), (dataset, here, ":source")]
+                    }
+                    Relationship::OneToMany => vec![(dataset, here, ":source")],
+                };
                 for (side, fields, suffix) in sides {
                     if !key(side, &fields, false) {
                         continue;

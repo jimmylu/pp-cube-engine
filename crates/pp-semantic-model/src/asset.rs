@@ -245,6 +245,7 @@ pub struct FieldFilter {
 pub enum Relationship {
     ManyToOne,
     OneToOne,
+    OneToMany,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
