@@ -2,13 +2,15 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 版本 | 0.16，公开版 |
-| 日期 | 2026-12-08 |
+| 版本 | 0.17，公开版 |
+| 日期 | 2026-12-09 |
 | 状态 | 按已建成的样子描述内核。讲到语义层其余部分的地方，会说明哪些是设计、哪些已经存在 |
 
 > 本文为英文原文 [Engine kernel design](../engine-kernel.md) 的中文翻译。
 
 本文是[引擎设计](engine-design_cn.md)的延续，该文的第 0 至 4 章在前；小于 5 的章节号都在那份文档里。内核周围的那一层在[语义层设计](semantic-layer_cn.md)中描述。
+
+**0.17 中的变化**：又多了两个 crate。`pp-semantic-catalogue` 打开一次发布，按其记录校验，并从中推导出读者要问的东西；`pp-semantic-catalogue-service` 以第三个进程的身份通过 gRPC 提供这些，只读仓库，不被授予任何引擎连接（5.1、5.3）。
 
 **0.12 中的变化**：第十四个 crate，`pp-semantic-service`，即指标服务：第二个进程，把内核作为库嵌入。编译服务没有变化，仍然不持有任何引擎凭据（5.1、5.3）。
 
@@ -54,6 +56,8 @@ flowchart TB
     SQ["pp-semantic-metric<br/>为按业务指标写的查询做计划"]
     SC["pp-semantic-compute<br/>在某次发布上计算这样的查询"]
     SS["pp-semantic-service<br/>指标服务，一个独立的进程"]
+    SG["pp-semantic-catalogue<br/>打开一次发布，并按其记录校验"]
+    SH["pp-semantic-catalogue-service<br/>目录服务，一个独立的进程"]
   end
 
   V["pp-cube-conformance<br/>执行用例与清单（manifest）"]
@@ -118,7 +122,9 @@ pp-cube-engine/
 │   ├── pp-semantic-check        data checks of assets on an engine; the tool ppcube-check
 │   ├── pp-semantic-metric       a query by business metric: checked, with its implementation chosen and its Cube query written
 │   ├── pp-semantic-compute      such a query computed on a release, answered with its basis; the tool ppcube-metric
-│   └── pp-semantic-service      the metric service over gRPC, a process of its own; ppcube-metric-service
+│   ├── pp-semantic-service      the metric service over gRPC, a process of its own; ppcube-metric-service
+│   ├── pp-semantic-catalogue    a release held to its record: its assets, what is derived from them, the generated model, lineage
+│   └── pp-semantic-catalogue-service the catalogue over gRPC, read-only, a process of its own; ppcube-catalogue-service
 ├── templates/                   dialect templates (data files): presto · doris · druid
 ├── clients/                     Java and Python clients, stubs generated from the service contract
 ├── examples/                    an insurance portal with a Java and a Python back end, and a model store
@@ -147,6 +153,8 @@ pp-cube-engine/
 | `pp-semantic-metric` | `pp-semantic-projection`，因为它读取绑定文件；以及 `pp-semantic-model`，因为要用到画像的取值。不依赖内核：它写出 Cube 查询，不编译任何东西 |
 | `pp-semantic-compute` | 用于计划的 `pp-semantic-metric`，用于在发布的模型上编译计划的 `pp-cube-compile` 和 `pp-cube-model`，用于执行的 `pp-semantic-execute`，用于读取发布的 `pp-semantic-release`，以及用于绑定文件的 `pp-semantic-projection` |
 | `pp-semantic-service` | `pp-semantic-compute`，它把后者的结果作为消息返回；用于查询和计划的 `pp-semantic-metric`；用于连接文件的 `pp-semantic-execute`；以及用于仓库的 `pp-semantic-release`。不依赖 `pp-cube-service`：两个服务不共用代码 |
+| `pp-semantic-catalogue` | 用于仓库和摘要的 `pp-semantic-release`，用于资产和目录的 `pp-semantic-model`，用于绑定文件的 `pp-semantic-projection`，以及用于生成模型及其摘要的 `pp-cube-compile` 和 `pp-cube-model`。它不编译也不执行任何东西 |
+| `pp-semantic-catalogue-service` | `pp-semantic-catalogue`，它把后者的结果作为消息返回；以及用于仓库的 `pp-semantic-release`。不依赖 `pp-cube-service` 和 `pp-semantic-service`：与两者都不共用代码 |
 | `pp-cube-conformance` | `pp-cube-compile`、`pp-cube-model`，以及 `pp-semantic-model` 和 `pp-semantic-projection`，用于投影模型上的用例 |
 
 `pp-semantic-model` 和 `pp-semantic-projection` 是不读任何文件的库。`pp-semantic-release` 读取一个业务线的资产文件，并把一个模型版本写到服务的存储能找到的地方；它与服务共享那个目录，不共享代码。`pp-semantic-execute` 接收一个编译结果和一个连接，返回行，支持 Presto 和 Druid；`pp-semantic-check` 调用它，用于资产的数据检查；内核仍然不与任何引擎对话。语义层的其余部分（编写、发布、规划、权限执行、执行、执行依据）在[语义层设计](semantic-layer_cn.md)中设计，并将加入同一个工作区。

@@ -17,9 +17,10 @@ gh attestation verify oci://ghcr.io/jimmylu/pp-cube-engine@sha256:<digest> \
   --repo jimmylu/pp-cube-engine
 ```
 
-The digest is in the release notes. The image holds two binaries and no shell,
+The digest is in the release notes. The image holds three binaries and no shell,
 and runs as a non-root user: the compile service, which it starts by default,
-and the metric service, which a container names as its command.
+the metric service and the catalogue service, which a container names as its
+command.
 
 ## The manifest
 
@@ -114,6 +115,42 @@ version needs no restart.
 What this deployment does not do yet: it does not know who asks, so there is
 no row-level scope by caller; it records no execution; and it does not
 execute on Doris.
+
+## The catalogue service
+
+The image holds a third binary, `ppcube-catalogue-service`: what a release
+holds, read over gRPC. It is a third deployment,
+[deploy/catalogue-service.yaml](../deploy/catalogue-service.yaml), of the same
+image started with another command. It reads the repository and nothing else:
+it is given no connection to an engine, it writes nothing, and a caller cannot
+change a release through it. Its options are in its
+[guide](../crates/pp-semantic-catalogue-service/README.md).
+
+Yours to supply; the file says where:
+
+- **The image**, the same digest as the compile service's.
+- **A secret `pp-cube-engine-catalogue`** with `tls.crt`, `tls.key` and the
+  `read.token` callers send. Everything is read at start.
+- **The repository**, as the metric service reads it: the same shared storage,
+  mounted read-only at `/var/lib/pp-cube-engine/repository`.
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Replicas, rolling update, disruption budget | 3, one at a time, at least 2 | As the compile service |
+| Readiness and liveness | `GET /metrics` on 9102 | It answers once the service is bound. The gRPC port is encrypted |
+| `--max-releases` | 64 | Releases kept open in one replica |
+| `--drain-seconds` | 30 | A call reads files once and answers from memory, so nothing long is running when a replica is told to stop |
+| Grace period | 45 s | Longer than the drain |
+| CPU and memory | 1 core, 256 Mi to 512 Mi | Starting values, not measured |
+
+Watch `ppcube_catalogue_requests_total` by outcome. `release` is a caller
+naming a version that is not in the repository, or one that is not what its
+record says it is. A release is read when it is first asked for and kept, so a
+new version needs no restart.
+
+What this deployment does not do yet: it does not know who asks, so every
+caller with the token sees every release; it approves nothing; and a bucket is
+not read.
 
 ## Upgrading
 

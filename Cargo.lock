@@ -1369,6 +1369,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "pp-semantic-catalogue"
+version = "0.2.0"
+dependencies = [
+ "pp-cube-compile",
+ "pp-cube-model",
+ "pp-semantic-model",
+ "pp-semantic-projection",
+ "pp-semantic-release",
+ "serde_json",
+ "serde_norway",
+ "sha2",
+]
+
+[[package]]
+name = "pp-semantic-catalogue-service"
+version = "0.2.0"
+dependencies = [
+ "pp-semantic-catalogue",
+ "pp-semantic-release",
+ "prost",
+ "protoc-bin-vendored",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
+]
+
+[[package]]
 name = "pp-semantic-check"
 version = "0.2.0"
 dependencies = [

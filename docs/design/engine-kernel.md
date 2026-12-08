@@ -2,11 +2,13 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.16, public edition |
-| Date | 2026-12-08 |
+| Version | 0.17, public edition |
+| Date | 2026-12-09 |
 | Status | Describes the kernel as built. Where it speaks of the rest of the semantic layer, it says what is designed and what exists |
 
 Continuation of [Engine design](engine-design.md), whose chapters 0 to 4 come first; section numbers below 5 are in that document. The layer around the kernel is described in [Semantic layer design](semantic-layer.md).
+
+**What changed in 0.17**: two more crates. `pp-semantic-catalogue` opens a release, holds it to its record and derives from it what a reader asks for; `pp-semantic-catalogue-service` serves that over gRPC as a third process, which reads the repository and is given no connection to an engine (5.1, 5.3).
 
 **What changed in 0.12**: a fourteenth crate, `pp-semantic-service`, the metric service: a second process, which embeds the kernel as a library. The compile service is unchanged and still holds no credential of an engine (5.1, 5.3).
 
@@ -52,6 +54,8 @@ flowchart TB
     SQ["pp-semantic-metric<br/>a query by business metric, planned"]
     SC["pp-semantic-compute<br/>such a query computed on a release"]
     SS["pp-semantic-service<br/>the metric service, a process of its own"]
+    SG["pp-semantic-catalogue<br/>a release opened and held to its record"]
+    SH["pp-semantic-catalogue-service<br/>the catalogue service, a process of its own"]
   end
 
   V["pp-cube-conformance<br/>execution cases and manifests"]
@@ -116,7 +120,9 @@ pp-cube-engine/
 │   ├── pp-semantic-check        data checks of assets on an engine; the tool ppcube-check
 │   ├── pp-semantic-metric       a query by business metric: checked, with its implementation chosen and its Cube query written
 │   ├── pp-semantic-compute      such a query computed on a release, answered with its basis; the tool ppcube-metric
-│   └── pp-semantic-service      the metric service over gRPC, a process of its own; ppcube-metric-service
+│   ├── pp-semantic-service      the metric service over gRPC, a process of its own; ppcube-metric-service
+│   ├── pp-semantic-catalogue    a release held to its record: its assets, what is derived from them, the generated model, lineage
+│   └── pp-semantic-catalogue-service the catalogue over gRPC, read-only, a process of its own; ppcube-catalogue-service
 ├── templates/                   dialect templates (data files): presto · doris · druid
 ├── clients/                     Java and Python clients, stubs generated from the service contract
 ├── examples/                    an insurance portal with a Java and a Python back end, and a model store
@@ -145,6 +151,8 @@ Dependencies between the crates, all one way:
 | `pp-semantic-metric` | `pp-semantic-projection`, for the binding file it reads, and `pp-semantic-model`, for the profile's values. Not the kernel: it writes a Cube query and compiles nothing |
 | `pp-semantic-compute` | `pp-semantic-metric` for the plan, `pp-cube-compile` and `pp-cube-model` to compile it on the release's model, `pp-semantic-execute` to run it, `pp-semantic-release` to read a release, and `pp-semantic-projection` for the binding file |
 | `pp-semantic-service` | `pp-semantic-compute`, whose results it returns as messages, `pp-semantic-metric` for the query and the plan, `pp-semantic-execute` for the connection file, and `pp-semantic-release` for the repository. Not `pp-cube-service`: the two services share no code |
+| `pp-semantic-catalogue` | `pp-semantic-release` for the repository and the digests, `pp-semantic-model` for the assets and the catalogue, `pp-semantic-projection` for the binding file, and `pp-cube-compile` and `pp-cube-model` for the generated model and its digest. It compiles and executes nothing |
+| `pp-semantic-catalogue-service` | `pp-semantic-catalogue`, whose results it returns as messages, and `pp-semantic-release` for the repository. Not `pp-cube-service` or `pp-semantic-service`: it shares no code with either |
 | `pp-cube-conformance` | `pp-cube-compile`, `pp-cube-model`, and `pp-semantic-model` and `pp-semantic-projection` for the cases on a projected model |
 
 `pp-semantic-model` and `pp-semantic-projection` are libraries that read no file. `pp-semantic-release` reads the asset files of a business line and writes a model version where the service's store finds it; it and the service share that directory and no code. `pp-semantic-execute` takes a compile result and a connection and returns rows, on Presto and Druid; `pp-semantic-check` calls it, for the data checks of assets; the kernel still speaks to no engine. The rest of the semantic layer (authoring, release, planning, permission enforcement, execution, execution basis) is designed in [Semantic layer design](semantic-layer.md) and will join the same workspace.

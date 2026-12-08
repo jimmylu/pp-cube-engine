@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.6, public edition |
+| Version | 0.7, public edition |
 | Date | 2026-12-09 |
 | Status | A design for iteration. Nothing of the front end is built. What the pages need behind them, and whether it exists, is in chapter 12. A clickable prototype with made-up data accompanies it (chapter 14) and covers every page described here |
 | Scope | The product people use: finding and asking metrics; a catalog in which datasets, analysis views and metrics are modeled; an assistant beside the work; review and release; deciding who may see what |
@@ -15,6 +15,8 @@ Until now the project was libraries, two services and command lines. This docume
 0.5 records the owner's decisions on the nine questions that were open (chapter 15) and writes each where it belongs. 0.4 stated, in 5.6 and 5.7, which of the two models a person works in and which one lineage is read from.
 
 0.6 says, in chapters 12 and 13, what will stand behind the catalog's pages: a read-only service for the assets of a release, with the tree of objects, the page of an object, the generated model and lineage ([Semantic layer design](semantic-layer.md), 7.4). It is designed and not built.
+
+0.7 records that the read service of [Semantic layer design](semantic-layer.md) 7.4 is built: `pp-semantic-catalogue` and the process `ppcube-catalogue-service`. Chapters 12 and 13 say where it now stands behind the catalog's pages, and what is still missing.
 
 0.2, a day earlier, had added the whole process from modeling to publishing for datasets and analysis views, people and agents defining things together, and the pages 0.1 left out. All of that stays; where it sits and how it looks is what changed.
 
@@ -498,13 +500,13 @@ Reports of data checks are under Governance, by change unit and by version, sinc
 | Any page in a browser | The services reachable from a browser; a session | Not built: the services speak gRPC with a shared token |
 | Who, scope, View as, requests | The caller's identity in every request; grants; scope as filters; the scope in the basis | Not built. The kernel takes security filters and the query cannot widen them; nothing above it passes any |
 | Catalog: data sources, tables | Structure and profiles read from the engines by a dedicated account; sensitivity classes | Not built |
-| Catalog: dimensions, datasets, views, metrics, baselines | The assets of a release, each with its definition, what the catalogue derives for it and the entries of the release's check report about it; the versions of a line | Designed: the read service of 7.4; not built. The History tab has nothing behind it |
+| Catalog: dimensions, datasets, views, metrics, baselines | The assets of a release, each with its definition, what the catalogue derives for it and the entries of the release's check report about it; the versions of a line | Exists: `ListReleases`, `ListObjects`, `GetObject` of the catalogue service. The History tab has nothing behind it |
 | Editors of the six kinds | Assets read and written as drafts; the JSON Schema of each kind | The meta-model, its schema and its loader exist. Drafts and an authoring service do not |
 | Validation in the browser | The validator as WebAssembly | Not built; the rules exist as a library |
-| Validation of tier 2; effective definition; differences | The catalogue's check | Exist as a library; for a release the read service of 7.4 will offer them; not offered for a draft |
-| Generated model | The projection of a catalogue to a Cube model and a binding file | Exists as a library and in every release; the read service of 7.4 will offer a release's; not offered for a draft |
-| Lineage and impact | The references of a release's semantic model, and what rests on an object | Designed: the read service of 7.4; not built. The groups granted a metric and the checks to run again are not in a release |
-| Data checks from the product | The checks run on request for a draft, their report kept | Exist as a command on asset files; the report a release kept will be readable with its objects (7.4); not offered as a service |
+| Validation of tier 2; effective definition; differences | The catalogue's check | Exist as a library; for a release the catalogue service offers them (`GetObject`); not offered for a draft |
+| Generated model | The projection of a catalogue to a Cube model and a binding file | Exists as a library and in every release; the catalogue service offers a release's (`GetGeneratedModel`); not offered for a draft |
+| Lineage and impact | The references of a release's semantic model, and what rests on an object | Exists: `GetLineage` of the catalogue service. The groups granted a metric and the checks to run again are not in a release |
+| Data checks from the product | The checks run on request for a draft, their report kept | Exist as a command on asset files; the report a release kept is readable with its objects (`GetObject`); not offered as a service |
 | The assistant | The authoring tools as an interface the assistant and agents call; a model the deployer configures, on the authoring side only; proposals with evidence | Not built. The validator, the dry run and reconciliation that the tools wrap exist |
 | Who wrote | The author of each field of a draft; confirmation | Not built |
 | Change units, review | Change units with states, comments and a record, in a database; export and import as asset files | Not built |
@@ -532,7 +534,7 @@ The building can be spread. These parts depend on each other only where the tabl
 | Front-end shell: sidebar, top bar, routing, sign-in, the read-only pages | Gateway and session | Every page |
 | Gateway and session: the services from a browser | — | The shell |
 | Identity in requests; grants; scope as security filters; scope in the basis | Gateway | Scoped Metrics, Access |
-| Assets and projection of a release, as a read service (semantic layer 7.4) | — | The catalog, generated model, lineage in F1 |
+| Assets and projection of a release, as a read service (semantic layer 7.4): built | — | The catalog, generated model, lineage in F1 |
 | Authoring service: drafts, change units, states, comments | Identity | Editors, Changes, review |
 | Validator as WebAssembly | — | Tier 1 in the browser |
 | Metadata and profile reader | Connections | Data sources, the helpers of the dataset editor |
@@ -559,7 +561,7 @@ The building can be spread. These parts depend on each other only where the tabl
 - Numbers are computed in the page from a few made-up rows, so a scope, a grant or a version put into effect visibly changes them. Problems, effective definitions, differences and generated cubes and views are computed from what is in the editors.
 - There is no model behind it: what the assistant says is written beforehand or put together from the assets, and the panel says so.
 - In it the text of an asset can be edited where a key holds one line; lists and nested keys are edited in the form.
-- What it shows that is not built is everything; chapter 12 says what stands behind each page today.
+- What it shows that is not built is almost everything; chapter 12 says what stands behind each page today.
 
 ## 15 Decisions and open questions
 
