@@ -1,0 +1,6 @@
+schema: spec-driven
+created: 2026-12-09
+# The browser gateway and the session, written into the design. It adds no
+# behaviour, so there is no requirement to state or test here; the change that
+# builds the gateway states them.
+skip_specs: true
