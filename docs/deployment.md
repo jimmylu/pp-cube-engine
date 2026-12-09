@@ -17,10 +17,10 @@ gh attestation verify oci://ghcr.io/jimmylu/pp-cube-engine@sha256:<digest> \
   --repo jimmylu/pp-cube-engine
 ```
 
-The digest is in the release notes. The image holds three binaries and no shell,
+The digest is in the release notes. The image holds four binaries and no shell,
 and runs as a non-root user: the compile service, which it starts by default,
-the metric service and the catalogue service, which a container names as its
-command.
+and the metric service, the catalogue service and the browser gateway, which a
+container names as its command.
 
 ## The manifest
 
@@ -151,6 +151,51 @@ new version needs no restart.
 What this deployment does not do yet: it does not know who asks, so every
 caller with the token sees every release; it approves nothing; and a bucket is
 not read.
+
+## The browser gateway
+
+The image holds a fourth binary, `ppcube-gateway`: the one process a browser
+talks to. It is a fourth deployment,
+[deploy/gateway.yaml](../deploy/gateway.yaml), of the same image started with
+another command. It signs a person in through your OpenID Connect provider,
+keeps the session as an encrypted cookie, and offers the metric service and
+the catalogue service over JSON, calling each with its read token over TLS.
+It is given no engine, no repository and no write. Its options are in its
+[guide](../crates/pp-semantic-gateway/README.md).
+
+Yours to supply; the file says where:
+
+- **The image**, the same digest as the compile service's.
+- **A secret `pp-cube-engine-gateway`** with `tls.crt`, `tls.key`,
+  `session.key` (at least 32 characters; a new one ends every session),
+  `oidc.client_secret`, `metric.token` and `catalogue.token`, the read tokens
+  the two services were given. Everything is read at start.
+- **A config map `pp-cube-engine-gateway-ca`** with `ca.crt`, the authority that
+  signed the two services' certificates. It is the one config map, and holds
+  no secret.
+- **The identity provider**: the issuer, the client id and the redirect URI,
+  which is the gateway's public address followed by `/auth/callback`. Register
+  that URI at the provider for a confidential client with the authorization
+  code flow.
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Replicas, rolling update, disruption budget | 3, one at a time, at least 2 | As the compile service. The session is a cookie, so a replaced replica signs nobody out |
+| Readiness and liveness | `GET /metrics` on 9103 | It answers once the gateway is bound. The listener is encrypted and needs a session |
+| `--session-hours` | 8 | A session ends then and is not renewed in silence |
+| `--call-seconds`, `--compute-seconds` | 15, 90 | How long one call on a service may take; `Compute` longer than the metric service waits for an engine |
+| `--drain-seconds` | 90 | Not shorter than a computation, so one that is running when the replica is told to stop can finish |
+| Grace period | 105 s | Longer than the drain |
+| CPU and memory | half a core, 128 Mi to 256 Mi | Starting values, not measured. A request is one call and a little JSON |
+
+Watch `ppcube_gateway_requests_total` by route and outcome. `unauthenticated`
+is browsers without a session, which the front end turns into a sign-in;
+`unreachable` and `late` are a service, not the gateway; `refusal` and
+`failure` are the services' own answers, passed on. `ppcube_gateway_sessions_started_total`
+counts sign-ins. Nothing of a person, a line or an object is a label.
+
+Until there is a front end the image is built without one: the gateway serves
+the API alone, and the manifest gives no `--web-root`.
 
 ## Upgrading
 

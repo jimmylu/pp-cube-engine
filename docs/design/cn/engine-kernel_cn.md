@@ -2,13 +2,15 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 版本 | 0.17，公开版 |
+| 版本 | 0.18，公开版 |
 | 日期 | 2026-12-09 |
 | 状态 | 按已建成的样子描述内核。讲到语义层其余部分的地方，会说明哪些是设计、哪些已经存在 |
 
 > 本文为英文原文 [Engine kernel design](../engine-kernel.md) 的中文翻译。
 
 本文是[引擎设计](engine-design_cn.md)的延续，该文的第 0 至 4 章在前；小于 5 的章节号都在那份文档里。内核周围的那一层在[语义层设计](semantic-layer_cn.md)中描述。
+
+**0.18 中的变化**：又多了一个 crate。`pp-semantic-gateway` 是浏览器网关，第四个进程：它让人登录，以 cookie 保存会话，并用读令牌通过 gRPC 调用指标服务和目录服务，以 JSON 应答。它不依赖其他任何 crate：它的客户端由两个服务契约的副本生成（5.1、5.3）。
 
 **0.17 中的变化**：又多了两个 crate。`pp-semantic-catalogue` 打开一次发布，按其记录校验，并从中推导出读者要问的东西；`pp-semantic-catalogue-service` 以第三个进程的身份通过 gRPC 提供这些，只读仓库，不被授予任何引擎连接（5.1、5.3）。
 
@@ -58,6 +60,7 @@ flowchart TB
     SS["pp-semantic-service<br/>指标服务，一个独立的进程"]
     SG["pp-semantic-catalogue<br/>打开一次发布，并按其记录校验"]
     SH["pp-semantic-catalogue-service<br/>目录服务，一个独立的进程"]
+    SW["pp-semantic-gateway<br/>浏览器网关，一个独立的进程"]
   end
 
   V["pp-cube-conformance<br/>执行用例与清单（manifest）"]
@@ -124,7 +127,8 @@ pp-cube-engine/
 │   ├── pp-semantic-compute      such a query computed on a release, answered with its basis; the tool ppcube-metric
 │   ├── pp-semantic-service      the metric service over gRPC, a process of its own; ppcube-metric-service
 │   ├── pp-semantic-catalogue    a release held to its record: its assets, what is derived from them, the generated model, lineage
-│   └── pp-semantic-catalogue-service the catalogue over gRPC, read-only, a process of its own; ppcube-catalogue-service
+│   ├── pp-semantic-catalogue-service the catalogue over gRPC, read-only, a process of its own; ppcube-catalogue-service
+│   └── pp-semantic-gateway      the browser gateway: sign-in, the session, the two services as JSON; ppcube-gateway
 ├── templates/                   dialect templates (data files): presto · doris · druid
 ├── clients/                     Java and Python clients, stubs generated from the service contract
 ├── examples/                    an insurance portal with a Java and a Python back end, and a model store
@@ -155,6 +159,7 @@ pp-cube-engine/
 | `pp-semantic-service` | `pp-semantic-compute`，它把后者的结果作为消息返回；用于查询和计划的 `pp-semantic-metric`；用于连接文件的 `pp-semantic-execute`；以及用于仓库的 `pp-semantic-release`。不依赖 `pp-cube-service`：两个服务不共用代码 |
 | `pp-semantic-catalogue` | 用于仓库和摘要的 `pp-semantic-release`，用于资产和目录的 `pp-semantic-model`，用于绑定文件的 `pp-semantic-projection`，以及用于生成模型及其摘要的 `pp-cube-compile` 和 `pp-cube-model`。它不编译也不执行任何东西 |
 | `pp-semantic-catalogue-service` | `pp-semantic-catalogue`，它把后者的结果作为消息返回；以及用于仓库的 `pp-semantic-release`。不依赖 `pp-cube-service` 和 `pp-semantic-service`：与两者都不共用代码 |
+| `pp-semantic-gateway` | 不依赖任何语义层 crate，也不依赖内核：它的指标服务和目录服务客户端由两份契约的副本生成，有测试保证副本与服务的文件一致 |
 | `pp-cube-conformance` | `pp-cube-compile`、`pp-cube-model`，以及 `pp-semantic-model` 和 `pp-semantic-projection`，用于投影模型上的用例 |
 
 `pp-semantic-model` 和 `pp-semantic-projection` 是不读任何文件的库。`pp-semantic-release` 读取一个业务线的资产文件，并把一个模型版本写到服务的存储能找到的地方；它与服务共享那个目录，不共享代码。`pp-semantic-execute` 接收一个编译结果和一个连接，返回行，支持 Presto 和 Druid；`pp-semantic-check` 调用它，用于资产的数据检查；内核仍然不与任何引擎对话。语义层的其余部分（编写、发布、规划、权限执行、执行、执行依据）在[语义层设计](semantic-layer_cn.md)中设计，并将加入同一个工作区。
