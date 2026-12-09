@@ -1,0 +1,179 @@
+# The pp-cube-engine browser gateway as three replicas on Kubernetes.
+#
+# It is the same image as the compile service of deploy/kubernetes.yaml,
+# started with a fourth command. It is the one process a browser talks to: it
+# signs a person in through the organisation's OpenID Connect provider, keeps
+# the session as a cookie, and calls the metric service and the catalogue
+# service with their read tokens. It is given no engine and no repository.
+#
+# Yours to supply before `kubectl apply -f deploy/gateway.yaml`:
+#
+#   1. The image. Replace the tag by the digest of the release you verified:
+#        gh attestation verify oci://ghcr.io/jimmylu/pp-cube-engine@sha256:… --repo jimmylu/pp-cube-engine
+#   2. The secret `pp-cube-engine-gateway`: the certificate and its key, the
+#      key that seals sessions (at least 32 characters; a new one ends every
+#      session), the client secret of the OpenID Connect client, and the read
+#      tokens of the two services:
+#        kubectl create secret generic pp-cube-engine-gateway \
+#          --from-file=tls.crt=server.pem --from-file=tls.key=server.key \
+#          --from-file=session.key --from-file=oidc.client_secret \
+#          --from-file=metric.token --from-file=catalogue.token
+#   3. The config map `pp-cube-engine-gateway-ca`, with `ca.crt`, the authority
+#      that signed the two services' certificates. It holds no secret:
+#        kubectl create configmap pp-cube-engine-gateway-ca --from-file=ca.crt
+#   4. The identity provider: `--oidc-issuer`, `--oidc-client-id` and
+#      `--redirect-uri` below, which is this gateway's public address followed
+#      by /auth/callback. The values written are placeholders.
+#
+# Everything else is described in docs/deployment.md. A test starts the gateway
+# with exactly the arguments below, so an option the gateway does not have
+# cannot be written here unnoticed.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pp-cube-engine-gateway
+  labels:
+    app.kubernetes.io/name: pp-cube-engine-gateway
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pp-cube-engine-gateway
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # One replica at a time: two keep serving while one is replaced, and
+      # the session is a cookie, so nobody is signed out by it.
+      maxUnavailable: 1
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pp-cube-engine-gateway
+    spec:
+      # Longer than --drain-seconds, so a replica finishes its requests.
+      terminationGracePeriodSeconds: 105
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: pp-cube-engine-gateway
+      containers:
+        - name: gateway
+          image: ghcr.io/jimmylu/pp-cube-engine:0.2.0
+          # The image starts the compile service unless told otherwise.
+          command: ["/usr/local/bin/ppcube-gateway"]
+          args:
+            - "--listen"
+            - "0.0.0.0:8443"
+            - "--metrics-listen"
+            - "0.0.0.0:9103"
+            - "--tls-cert"
+            - "/etc/pp-cube-engine/tls.crt"
+            - "--tls-key"
+            - "/etc/pp-cube-engine/tls.key"
+            - "--session-key-file"
+            - "/etc/pp-cube-engine/session.key"
+            - "--session-hours"
+            - "8"
+            - "--oidc-issuer"
+            - "https://issuer.example/realms/ppcube"
+            - "--oidc-client-id"
+            - "ppcube-web"
+            - "--oidc-client-secret-file"
+            - "/etc/pp-cube-engine/oidc.client_secret"
+            - "--redirect-uri"
+            - "https://metrics.example/auth/callback"
+            - "--metric-service"
+            - "https://pp-cube-engine-metric:50061"
+            - "--metric-token-file"
+            - "/etc/pp-cube-engine/metric.token"
+            - "--catalogue-service"
+            - "https://pp-cube-engine-catalogue:50071"
+            - "--catalogue-token-file"
+            - "/etc/pp-cube-engine/catalogue.token"
+            - "--service-ca"
+            - "/etc/pp-cube-engine/ca/ca.crt"
+            - "--call-seconds"
+            - "15"
+            - "--compute-seconds"
+            - "90"
+            - "--drain-seconds"
+            - "90"
+          ports:
+            - name: https
+              containerPort: 8443
+            - name: metrics
+              containerPort: 9103
+          # The metrics endpoint answers once the gateway is bound; the
+          # listener is encrypted and needs a session.
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 20
+            failureThreshold: 3
+          # Starting values, not measured ones. A request is one call on a
+          # service and a little JSON. Set them from your own load.
+          resources:
+            requests:
+              cpu: 500m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: secrets
+              mountPath: /etc/pp-cube-engine
+              readOnly: true
+            - name: ca
+              mountPath: /etc/pp-cube-engine/ca
+              readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: pp-cube-engine-gateway
+        - name: ca
+          configMap:
+            name: pp-cube-engine-gateway-ca
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pp-cube-engine-gateway
+  labels:
+    app.kubernetes.io/name: pp-cube-engine-gateway
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pp-cube-engine-gateway
+  ports:
+    - name: https
+      port: 8443
+      targetPort: https
+---
+# A node drain or an upgrade of the cluster takes one replica at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pp-cube-engine-gateway
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pp-cube-engine-gateway

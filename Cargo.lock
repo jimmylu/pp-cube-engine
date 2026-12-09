@@ -1444,6 +1444,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "pp-semantic-gateway"
+version = "0.2.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "form_urlencoded",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "pp-cube-compile",
+ "pp-cube-conformance",
+ "pp-semantic-catalogue-service",
+ "pp-semantic-compute",
+ "pp-semantic-execute",
+ "pp-semantic-release",
+ "pp-semantic-service",
+ "prost",
+ "protoc-bin-vendored",
+ "ring",
+ "rustls",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-rustls",
+ "tokio-stream",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
+ "ureq",
+]
+
+[[package]]
 name = "pp-semantic-metric"
 version = "0.2.0"
 dependencies = [
