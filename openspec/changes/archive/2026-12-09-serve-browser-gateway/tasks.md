@@ -21,6 +21,6 @@ Each task names how it is verified. The scenarios are `P2-GW-001` to `P2-GW-008`
 
 ## 3 Delivery
 
-- [ ] 3.1 `scripts/check.sh fast`; `scripts/dev checkpoint`.
-- [ ] 3.2 `openspec validate serve-browser-gateway --strict`; archive with the spec synced to `openspec/specs/browser-gateway/spec.md`, in the same pull request.
+- [x] 3.1 `scripts/check.sh fast`; `scripts/dev checkpoint`.
+- [x] 3.2 `openspec validate serve-browser-gateway --strict`; archive with the spec synced to `openspec/specs/browser-gateway/spec.md`, in the same pull request.
 - [ ] 3.3 `scripts/dev deliver`; report SHA, push status, PR URL and blockers.

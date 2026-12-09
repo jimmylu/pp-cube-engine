@@ -6,6 +6,7 @@
 - 2026-12-09: `Dockerfile` builds the fourth binary; `deploy/gateway.yaml` runs three replicas; `docs/deployment.md` has a section "The browser gateway"; the crate's README; the design documents `semantic-layer.md` 0.31, `product.md` 0.9, `engine-kernel.md` 0.18 with their translations.
 
 ## Verified
+- `scripts/check.sh fast`: PASSED, 4 steps, at `d16fc29+dirty`; committed as `f1e5dd9` and pushed; Draft PR #172.
 - `cargo test -p pp-semantic-gateway`: the unit tests, `tests/contracts.rs`, `tests/gateway.rs` (`P2-GW-001` to `P2-GW-007`), `tests/process.rs` (`P2-GW-007`, what does not start) and `tests/deployment.rs` (`P2-GW-008`, over TLS, stopped by SIGTERM).
 - The manifest test of the design documents, after the crate was added to `engine-kernel.md` 5.3.
 
@@ -14,6 +15,7 @@
 - The image is not built here; the deployment test starts the binary of this build with the manifest's arguments.
 
 ## Open
+- `scripts/dev deliver` is the last step: the line of `scripts/check.sh ci` and the remote checks on the final head.
 - The glossary (`docs/agents/glossary.md`) and `AGENTS.md` do not yet name the gateway crate: a harness path, so a harness pull request of its own, after this one.
 - No front end exists; `--web-root` is tested with files written by the test, and the manifest does not pass it.
 
