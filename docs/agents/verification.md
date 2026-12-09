@@ -49,8 +49,8 @@ fixture of the case `sl_paid_by_line` and follow the first lines of either file.
 `scripts/check.sh image` builds the service image and verifies two containers made
 from it. As the compile service, the image's default: an encrypted, authenticated
 compilation through the example client, refusal of a caller without a token, the
-metrics endpoint, a non-root user and a clean stop. As the metric service, the image's
-other binary named as the command: it starts, asks over TLS for its token, reads a
+metrics endpoint, a non-root user and a clean stop. As the metric service, one of the
+image's other binaries named as the command: it starts, asks over TLS for its token, reads a
 call from a caller that has it, counts both, runs as a non-root user and stops
 cleanly; it is given no engine, and what it computes is proved in the engine tiers. It
 needs Docker, openssl, curl and the Rust toolchain, publishes nothing and removes

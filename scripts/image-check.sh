@@ -5,7 +5,7 @@
 # encrypted, authenticated compilation, refuses an unidentified caller, exposes
 # metrics, runs as a non-root user and stops cleanly.
 #
-# As the metric service, the image's other binary, named as the command: it
+# As the metric service, one of the image's other binaries, named as the command: it
 # starts, answers its probe, asks a caller over TLS for the token and reads a
 # call from one that has it, counts both, runs as a non-root user and stops
 # cleanly. It is given no engine: what it computes is proved in the engine tiers.
