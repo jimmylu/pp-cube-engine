@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.29, public edition |
+| Version | 0.30, public edition |
 | Date | 2026-12-09 |
 | Status | Scope decided by the owner on 2026-12-01. A design: what exists is said where it is described, as "as built" or "exists", and summed up in 8.1 and chapter 9. Everything else is not built |
 | Scope | The whole metric semantic layer: defining logical datasets, dimensions and metrics, releasing them, and serving metrics |
@@ -485,7 +485,7 @@ To callers, each asset has one definition in effect. A snapshot number is intern
 
 | # | Step | Does |
 | --- | --- | --- |
-| 1 | Entry | gRPC and client libraries, which exist for compilation; HTTP if a caller needs it. Converts transport only |
+| 1 | Entry | gRPC and client libraries, which exist for compilation; HTTP if a caller needs it, which for the product's pages is the browser gateway (7.5). Converts transport only |
 | 2 | Identity and permission | Verifies the asker's credential; obtains usage permissions and row-level scope |
 | 3 | Check the query | Identifiers to current definitions; an invalid query gets a structured reason |
 | 4 | Plan | From the binding file, keeps the technical metrics whose coverage, dimensions and profile meet the request and the asker's permissions, and takes the first by priority; checks additivity, cardinality and time alignment; writes the Cube query on the view |
@@ -493,7 +493,7 @@ To callers, each asset has one definition in effect. A snapshot number is intern
 | 6 | Push down | Engine adapter: binds parameters, applies session properties, quotas, cancellation |
 | 7 | Result and basis | Evaluates the expression of a metric on several views; output limits; status; a number is returned only after its basis is recorded: the implementation chosen, why, and the snapshot |
 
-Step 5 exists, with its service, and is what runs today. Steps 3 to 7 exist as libraries and a command, for a metric on one view and without a caller's identity: a query by business metric is planned, compiled, executed and answered with its basis. Step 1 exists as a gRPC service of its own (7.2). Of step 2 there is a token, which admits a caller and does not identify one. There is no step that understands a phrase, and no generative model in the chain.
+Step 5 exists, with its service, and is what runs today. Steps 3 to 7 exist as libraries and a command, for a metric on one view and without a caller's identity: a query by business metric is planned, compiled, executed and answered with its basis. Step 1 exists as a gRPC service of its own (7.2), and for a browser as the gateway (7.5), which is designed and not built. Of step 2 there is a token, which admits a caller and does not identify one. There is no step that understands a phrase, and no generative model in the chain.
 
 **Steps 3 and 4 as built**, as the library `pp-semantic-metric`. A query is written by business metric:
 
@@ -636,6 +636,67 @@ What the catalogue derives for a kind:
 
 **The catalogue service as built**: `ppcube-catalogue-service` is a third deployment of the same image, started with another command and with a secret of its own (`deploy/catalogue-service.yaml`). Its replicas read the repository read-only and are given nothing else: no connection to an engine and no write. A release is opened when it is first asked for and kept, as a snapshot is; a probe and a scraper ask a metrics endpoint that says how calls ended and nothing of any call. The compile service and the metric service are not changed by it.
 
+**The gateway as designed**: `ppcube-gateway` is a fourth deployment of the same image, with another command and a secret of its own (`deploy/gateway.yaml`). It is the only process a browser talks to. It holds the read tokens of the metric service and the catalogue service and the secret of its OpenID Connect client; it is given no engine, no repository and no write. Its replicas share nothing: the session is a cookie each of them can read, so a replica can be replaced without signing anyone out. The two services are not changed by it. It is not built.
+
+### 7.5 The browser gateway and the session
+
+The product's pages run in a browser, and a browser cannot be given the shared token of a gRPC service. The gateway is the one process a browser talks to: it signs a person in, keeps the session, and calls the metric service (7.2) and the catalogue service (7.4) for that person. It is designed on 2026-12-09 and not built. It adds no rule about metrics or assets: what it returns is the two services' answer, refusal or failure, in JSON.
+
+**Where it runs.** A fourth process, `ppcube-gateway`, from the same image as the other three, with a deployment and a secret of its own. It fronts the metric service and the catalogue service, and not the compile service, which no page of the product uses. It embeds neither, holds no credential of an engine and reads no repository. Neither service is changed by it.
+
+**Signing in.** A person signs in through the organisation's identity provider, by OpenID Connect ([Product design](product.md), 10.1). The browser goes to `/auth/login`; the gateway starts an authorization code flow with PKCE, with a `state` and a `nonce`, and the provider sends the person back to `/auth/callback`; the gateway exchanges the code at the provider, verifies the ID token and reads from it the person's subject and display name. The deployer supplies the issuer, the client id, the client secret and the redirect URI. The product holds no secret of a person: the provider's tokens stay in the gateway and never reach the browser.
+
+**The session** is one cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, under the `__Host-` prefix. It holds the person's subject, display name, the issuer, and the times it was issued and ends; it is encrypted and authenticated with a key the gateway reads at start, so the browser can neither read nor forge it. Nothing is kept on the server: three replicas need no shared store, and a replica that is replaced loses nothing. A session lasts eight hours and is not renewed in silence: when it ends the person signs in again, and signing out clears it. What it does not give: a person removed at the provider keeps the session until it ends, and a stolen cookie is good until it ends. To end every session at once the gateway is restarted with a new key. The session holds no list of groups, which the first build has no use for; how groups reach the product is decided with roles and grants.
+
+**What a request does.**
+
+1. The browser sends the request with the cookie. Without a valid session the gateway answers `401`, and the front end starts the sign-in.
+2. A request that is not a `GET` carries the header `X-Ppcube-Request: 1`; the gateway refuses one without it. A page of another origin cannot set a custom header without a preflight, and the gateway sends no CORS header, so no other origin reads or writes through a person's session.
+3. The gateway turns the path into one call on one service and sends it over TLS with that service's read token, which it holds as a file of its own.
+4. The answer becomes a JSON body. A refusal or a failure becomes a JSON body and a status of its own. Every answer carries `Cache-Control: no-store`.
+
+**The API.** One path for each call of the two services:
+
+| Method and path | Call |
+| --- | --- |
+| `GET /api/v1/session` | who is signed in |
+| `GET /api/v1/lines/{line}/releases` | `ListReleases` |
+| `GET /api/v1/lines/{line}/releases/{version}/objects?kind=` | `ListObjects` |
+| `GET /api/v1/lines/{line}/releases/{version}/objects/{kind}/{id}` | `GetObject` |
+| `GET /api/v1/lines/{line}/releases/{version}/model?name=` | `GetGeneratedModel` |
+| `GET /api/v1/lines/{line}/releases/{version}/lineage?kind=&id=` | `GetLineage` |
+| `GET /api/v1/lines/{line}/releases/{version}/metrics` | `ListMetrics` |
+| `GET /api/v1/lines/{line}/releases/{version}/metrics/{id}` | `GetMetric` |
+| `POST /api/v1/lines/{line}/releases/{version}/query/check` | `Check` |
+| `POST /api/v1/lines/{line}/releases/{version}/query/compute` | `Compute` |
+
+and, for the session itself, `GET /auth/login`, `GET /auth/callback` and `POST /auth/logout`.
+
+- A path segment is a plain name; one that is not is `400` before anything is called. `kind` is one of `dimension`, `dataset`, `view`, `business-metric`, `technical-metric`, `baseline`.
+- The body of `Check` and `Compute` is the metric query of 7.1 as JSON. The gateway does not read it: it passes it on as it came, and the service validates it.
+- Identifiers, kinds and outcomes keep the names the services give them. A document, or what is derived from one, which a service carries as a JSON string is a JSON value here; the gateway parses it and does not interpret it.
+- How a result reads:
+
+| Result | Status | Body |
+| --- | --- | --- |
+| An answer | `200` | The answer |
+| A refusal: an object or file the release does not have, a query that cannot be answered | `422` | `{"refusal": …}` |
+| A failure: the release, the connection, the compilation, the execution or the answer | `502` | `{"failure": …}` |
+| An invalid request | `400` | `{"error": …}` |
+| No session | `401` | |
+| A service that does not answer in time | `504` | `{"error": …}` |
+| A service that cannot be reached | `503` | `{"error": …}` |
+
+- The gateway waits longer for `Compute` than the metric service waits for an engine: 90 seconds against 60. If the browser goes away first, the gateway drops the call; the metric service does not yet stop a computation for that (7.2).
+
+**The pages.** The gateway serves the built front end from a directory of the image, at the same origin as the API (`--web-root`), and answers a path that is neither `/api` nor a file with `index.html`. One origin, so the cookie needs no cross-origin allowance. Until there is a front end the image is built without one, and a gateway without `--web-root` serves the API alone.
+
+**Protection, log, metrics.** Beyond this host the listener needs TLS, as the services do. One line of log for a request holds the method, the route without its values, the status, how long it took and the person's subject. It holds no query, no value, no definition, no name and no mail address. The metrics are `ppcube_gateway_requests_total{route,outcome}`, `ppcube_gateway_sessions_started_total` and `ppcube_gateway_build_info{version}`; no person is a label or a value. They are on a port of their own, without a token, as the services' are.
+
+**What the deployer supplies.** The image, by digest; a secret `pp-cube-engine-gateway` with `tls.crt`, `tls.key`, `session.key`, `oidc.client_secret`, `metric.token` and `catalogue.token`; the issuer, the client id and the redirect URI; the addresses of the two services and the certificate authority that signed their certificates.
+
+**What it does not do.** It does not know who may see what: in the first build every person who is signed in reaches everything the two read tokens reach, and roles, grants and row-level scope come with the second step of the product. It does not say which version is in effect: the front end shows the newest version of a line and says so, until a version in effect exists (decision 15). It sends no caller to the services: who asks is known to the gateway alone, and how the services learn it is decided with identity in requests (decision 33). It takes no phrase, calls no generative model, limits no person by rate, and keeps no token of a person beyond the sign-in.
+
 ## 8 Technical structure
 
 ### 8.1 Components
@@ -644,7 +705,7 @@ One Rust workspace. Existing crates are kept as they are; new crates depend on e
 
 | Plane | Components | State |
 | --- | --- | --- |
-| Entry | Service API (authoring, release, serving); authoring tools over MCP; client libraries; in-browser validation | The compile service `pp-cube-service` (gRPC: compile, validate a model, metadata, model versions), the catalogue service `ppcube-catalogue-service` (gRPC: the assets of a release) and the Java and Python clients exist; the rest is new |
+| Entry | Service API (authoring, release, serving); authoring tools over MCP; client libraries; in-browser validation | The compile service `pp-cube-service` (gRPC: compile, validate a model, metadata, model versions), the catalogue service `ppcube-catalogue-service` (gRPC: the assets of a release) and the Java and Python clients exist; the browser gateway is designed (7.5); the rest is new |
 | Authoring | Meta-model and schema generation; three-tier validator; change units, difference, impact; metadata and profile reading | The meta-model, its JSON Schema and tiers 1 and 2 exist as `pp-semantic-model`, and tier 3 as `pp-semantic-check` on Presto and Druid; the rest is new |
 | Release | Admission and evaluation; snapshot; projection to the Cube model and to the context service | Projection to the Cube model and the binding file exist as `pp-semantic-projection`; a release from asset files to a model version the compile service offers exists as `pp-semantic-release`, without admission, approval or switching (8.2); the rest is new |
 | Serving | Query check and planning; permission enforcement; engine adapters; execution basis | New. The example's back ends and the integration kit show the chain end to end by hand: compile, execute, row-level filters. Executing one compiled statement on Presto or Druid exists as a library, `pp-semantic-execute`; reading the assets of a release, with what is derived from them, exists as a library, `pp-semantic-catalogue` |
@@ -773,7 +834,11 @@ Decided by the owner on 2026-12-09:
 | 28 | The service for the assets of a release runs as a process of its own, `ppcube-catalogue-service`, with a token of its own; its logic is a library of its own, `pp-semantic-catalogue` (7.4) |
 | 29 | Its answers hold identifiers, kinds and outcomes as typed fields and documents as JSON strings, as the metric service does (7.4) |
 | 30 | The first build carries all five calls, the list of releases and the checks a release kept included (7.4) |
+| 31 | The browser gateway is a fourth process, `ppcube-gateway`, from the same image, with a deployment and a secret of its own. It fronts the metric service and the catalogue service, not the compile service, and changes none of them (7.5) |
+| 32 | The session is a cookie encrypted with the gateway's key, short-lived, and nothing is kept on the server: three replicas need no shared store. Ending every session at once means restarting the gateway with a new key (7.5) |
+| 33 | In the first build the gateway holds the read tokens of the two services and sends no caller with a request: who asks is known to the gateway alone. How the services learn who asks is decided with identity in requests, roles and grants (7.5) |
+| 34 | The gateway serves the built front end from the same origin as the API, so the session cookie needs no cross-origin allowance (7.5) |
 
 ## 11 Open
 
-Nothing is open at this version: the nine questions that stood here were decided as decisions 18 to 26, and the three points of 7.4 as decisions 28 to 30. Decision 26 is built for a metric on one view; decisions 21 to 25 are designed and not built; what building them raises is added here.
+One point is open: how the services learn who asks, which 7.5 leaves to the design of identity in requests (decision 33). The nine questions that stood here were decided as decisions 18 to 26, and the three points of 7.4 as decisions 28 to 30. Decision 26 is built for a metric on one view; decisions 21 to 25 are designed and not built; what building them raises is added here.

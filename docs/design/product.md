@@ -2,7 +2,7 @@
 
 | Item | Value |
 | --- | --- |
-| Version | 0.7, public edition |
+| Version | 0.8, public edition |
 | Date | 2026-12-09 |
 | Status | A design for iteration. Nothing of the front end is built. What the pages need behind them, and whether it exists, is in chapter 12. A clickable prototype with made-up data accompanies it (chapter 14) and covers every page described here |
 | Scope | The product people use: finding and asking metrics; a catalog in which datasets, analysis views and metrics are modeled; an assistant beside the work; review and release; deciding who may see what |
@@ -17,6 +17,8 @@ Until now the project was libraries, two services and command lines. This docume
 0.6 says, in chapters 12 and 13, what will stand behind the catalog's pages: a read-only service for the assets of a release, with the tree of objects, the page of an object, the generated model and lineage ([Semantic layer design](semantic-layer.md), 7.4). It is designed and not built.
 
 0.7 records that the read service of [Semantic layer design](semantic-layer.md) 7.4 is built: `pp-semantic-catalogue` and the process `ppcube-catalogue-service`. Chapters 12 and 13 say where it now stands behind the catalog's pages, and what is still missing.
+
+0.8 records the design of what a browser talks to: the gateway and the session of [Semantic layer design](semantic-layer.md) 7.5, with the four choices of chapter 15. It is designed and not built.
 
 0.2, a day earlier, had added the whole process from modeling to publishing for datasets and analysis views, people and agents defining things together, and the pages 0.1 left out. All of that stays; where it sits and how it looks is what changed.
 
@@ -497,7 +499,7 @@ Reports of data checks are under Governance, by change unit and by version, sinc
 | Explore | The plan of a query; a computation with its basis | Exists: `Check`, `Compute` |
 | Explore | The dimensions a query can still use; the values of a dimension | Not built |
 | Basis later, query history | Executions kept, each with a number | Not built |
-| Any page in a browser | The services reachable from a browser; a session | Not built: the services speak gRPC with a shared token |
+| Any page in a browser | The services reachable from a browser; a session | Designed: the gateway and the session of semantic layer 7.5; not built |
 | Who, scope, View as, requests | The caller's identity in every request; grants; scope as filters; the scope in the basis | Not built. The kernel takes security filters and the query cannot widen them; nothing above it passes any |
 | Catalog: data sources, tables | Structure and profiles read from the engines by a dedicated account; sensitivity classes | Not built |
 | Catalog: dimensions, datasets, views, metrics, baselines | The assets of a release, each with its definition, what the catalogue derives for it and the entries of the release's check report about it; the versions of a line | Exists: `ListReleases`, `ListObjects`, `GetObject` of the catalogue service. The History tab has nothing behind it |
@@ -532,7 +534,7 @@ The building can be spread. These parts depend on each other only where the tabl
 | Part | Needs first | Unblocks |
 | --- | --- | --- |
 | Front-end shell: sidebar, top bar, routing, sign-in, the read-only pages | Gateway and session | Every page |
-| Gateway and session: the services from a browser | — | The shell |
+| Gateway and session: the services from a browser (semantic layer 7.5): designed | — | The shell |
 | Identity in requests; grants; scope as security filters; scope in the basis | Gateway | Scoped Metrics, Access |
 | Assets and projection of a release, as a read service (semantic layer 7.4): built | — | The catalog, generated model, lineage in F1 |
 | Authoring service: drafts, change units, states, comments | Identity | Editors, Changes, review |
@@ -550,7 +552,7 @@ The building can be spread. These parts depend on each other only where the tabl
 | Language | The product speaks Chinese first. Its words are kept apart from its code from the first day, and English is second. What people write in assets is in the language they wrote it in |
 | Front end | React and TypeScript, built with Vite, with Ant Design for tables, forms and trees, a graph library for lineage and a code editor for text; restyled to the plain look of the prototype |
 | Where it lives | In this repository, under `web/`, beside the design, the prototype and the contracts it follows |
-| How it calls | Through a gateway, in JSON. The metric service keeps its gRPC interface |
+| How it calls | Through the gateway of semantic layer 7.5, in JSON. The metric service keeps its gRPC interface |
 
 ## 14 The prototype
 
@@ -597,5 +599,14 @@ Decided by the owner on 2026-12-07, on the nine questions that were open:
 | 16 | React, TypeScript, Vite and Ant Design, in this repository under `web/`, calling through a gateway in JSON |
 | 17 | The text of an asset can be edited and the form follows, in two steps: first read-only with import, then edited in place |
 | 18 | The model behind the assistant is replaceable and configured by the deployer. The assistant is a service of its own on the authoring side; no row of data goes to the model; each draft records the model and its version |
+
+Decided by the owner on 2026-12-09:
+
+| # | Decision |
+| --- | --- |
+| 19 | The front end talks to one process, the browser gateway: a fourth binary of the same image, which fronts the metric service and the catalogue service and not the compile service (semantic layer 7.5) |
+| 20 | A session is a short-lived cookie encrypted with the gateway's key; nothing is kept on the server, so replicas share no store |
+| 21 | The gateway holds the read tokens of the two services in the first build; identity in requests is designed with roles and grants |
+| 22 | The gateway serves the built front end from the same origin as the API |
 
 Open: nothing at this version. What building raises is added here.
